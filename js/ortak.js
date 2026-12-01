@@ -1,0 +1,106 @@
+// Ortak yardımcılar: durum (tarayıcıda), SQL motoru, sonuç tablosu, yanlış defteri (aralıklı tekrar), modal, bildirim.
+export const K = window.KURS;
+export const $ = (s, el = document) => el.querySelector(s);
+export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+export const kacis = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// Ders metinlerindeki `kod` ve **kalın** işaretleri
+export const md = (s) => kacis(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/[*][*]([^*]+)[*][*]/g, "<b>$1</b>");
+export const iki = (n) => String(n).padStart(2, "0");
+export const dersAdi = (no) => (no === 0 ? "Giriş" : "Ders " + iki(no));
+export const sureYaz = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), d = Math.floor((t % 3600) / 60), s = t % 60; return h ? `${h}:${iki(d)}:${iki(s)}` : `${d}:${iki(s)}`; };
+// Türkçe büyük/küçük harf ve aksan duyarsız arama için sadeleştirme
+export const sadelestir = (s) => String(s).toLocaleLowerCase("tr").replace(/[ıİ]/g, "i").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[_`*]/g, " ");
+
+// ---------- kalıcı durum (yalnız bu tarayıcıda; hesap gerekmez) ----------
+const ANAHTAR = "dersSitesi:sql:v1";
+export const durum = { izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, ayar: { otoDur: true, hiz: 1 } };
+try { const k = JSON.parse(localStorage.getItem(ANAHTAR) || "{}"); for (const a of Object.keys(durum)) if (k[a] !== undefined) durum[a] = typeof durum[a] === "object" && !Array.isArray(durum[a]) ? { ...durum[a], ...k[a] } : k[a]; } catch (_) {}
+export const kaydet = () => { try { localStorage.setItem(ANAHTAR, JSON.stringify(durum)); } catch (_) {} document.dispatchEvent(new Event("durum")); };
+
+// ---------- SQL motoru (sql.js + Oracle taklidi; videolardaki gerçek HR verisi) ----------
+export let motor = null;
+export const motorHazir = window.SqlAraci.sqlMotoruHazirla(K.hr).then((m) => (motor = m));
+
+export function hucre(v) {
+  if (v === null || v === undefined) return '<td class="bos">(null)</td>';
+  if (typeof v === "number") return `<td class="sayi">${Number.isInteger(v) ? v : +v.toPrecision(12)}</td>`;
+  const t = String(v).match(/^(\d{4})-(\d{2})-(\d{2})(?: \d{2}:\d{2}:\d{2})?$/);
+  return `<td>${t ? `${t[3]}/${t[2]}/${t[1]}` : kacis(v)}</td>`;
+}
+export function sonucHtml(r) {
+  let h = "";
+  if (r.hata) h += `<div class="mesaj hata">✖ ${kacis(r.hata)}</div>`;
+  for (const ip of r.ipuclari || []) h += `<div class="mesaj ipucu">💡 ${kacis(ip)}</div>`;
+  if (!r.hata && r.kolonlar) {
+    const goster = r.satirlar.slice(0, 300);
+    h += `<div class="sonuc-kap"><table class="sonuc"><thead><tr><th></th>${r.kolonlar.map((k) => `<th>${kacis(k)}</th>`).join("")}</tr></thead><tbody>`
+      + goster.map((s, i) => `<tr><td class="n">${i + 1}</td>${s.map(hucre).join("")}</tr>`).join("") + "</tbody></table></div>"
+      + `<div class="satir-say">${r.satirlar.length} satır${r.satirlar.length > 300 ? " (ilk 300 gösteriliyor)" : ""}</div>`;
+  }
+  return h;
+}
+export function editorBagla(ta, calistir) {
+  ta.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); calistir(); }
+    if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); const p = ta.selectionStart; ta.setRangeText("  ", p, ta.selectionEnd, "end"); }
+  });
+}
+// Bir alıştırmayı/sorguyu doğru cevapla karşılaştır
+export async function kontrolEt(yazi, cevap, sirali) {
+  await motorHazir;
+  const r = motor.calistir(yazi);
+  if (!yazi.trim()) return { r, k: { dogru: false, mesaj: "Önce bir sorgu yaz." } };
+  if (r.hata) return { r, k: { dogru: false, mesaj: "Önce hatayı düzelt: kırmızı mesajı oku." } };
+  return { r, k: motor.karsilastir(r, motor.calistir(cevap), sirali) };
+}
+
+// ---------- yanlış defteri + aralıklı tekrar (1 → 3 → 7 → 14 → 30 gün; yanlışta başa döner) ----------
+const ARALIK = [1, 3, 7, 14, 30];
+const GUN = 24 * 3600 * 1000;
+export function deftereEkle(tur, id) {
+  const k = `${tur}:${id}`;
+  durum.defter[k] = { kutu: 0, sonraki: Date.now() + GUN, yanlis: (durum.defter[k]?.yanlis || 0) + 1, eklendi: durum.defter[k]?.eklendi || Date.now() };
+  kaydet();
+}
+export function tekrarCevabi(k, dogru) {
+  const o = durum.defter[k]; if (!o) return;
+  if (!dogru) { o.kutu = 0; o.sonraki = Date.now() + GUN; o.yanlis++; }
+  else if (o.kutu + 1 >= ARALIK.length) { delete durum.defter[k]; }
+  else { o.kutu++; o.sonraki = Date.now() + ARALIK[o.kutu] * GUN; }
+  kaydet();
+}
+export const vadesiGelen = () => Object.entries(durum.defter).filter(([, o]) => o.sonraki <= Date.now()).map(([k]) => k);
+export const defterOge = (k) => { const [tur, id] = k.split(":"); const liste = tur === "test" ? K.testler : tur === "sinav" ? K.sinav : K.alistirmalar; return { tur, id, o: liste.find((x) => x.id === id) }; };
+
+// ---------- arayüz ----------
+export function bildir(yazi, ms = 2600) {
+  const d = document.createElement("div"); d.className = "bildirim"; d.setAttribute("role", "status"); d.textContent = yazi;
+  document.body.appendChild(d); setTimeout(() => d.remove(), ms);
+}
+export function modalAc(html) {
+  $("#modal-icerik").innerHTML = html; $("#modal").hidden = false; $("#modal-kapat").focus();
+}
+export function modalKapat() { $("#modal").hidden = true; $("#modal-icerik").innerHTML = ""; }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) modalKapat(); });
+document.addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.id === "modal-kapat") modalKapat(); });
+export const karistir = (d) => { const a = [...d]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ---------- HR şeması: anahtarlar (birincil = PK, yabancı = FK → hedef tablo) ----------
+export const HR_PK = { regions: ["region_id"], countries: ["country_id"], locations: ["location_id"], departments: ["department_id"], jobs: ["job_id"], employees: ["employee_id"], job_history: ["employee_id", "start_date"] };
+export const HR_FK = {
+  countries: { region_id: "regions" }, locations: { country_id: "countries" }, departments: { manager_id: "employees", location_id: "locations" },
+  employees: { job_id: "jobs", manager_id: "employees", department_id: "departments" }, job_history: { employee_id: "employees", job_id: "jobs", department_id: "departments" },
+};
+export const LAKAP = { employees: "e", departments: "d", jobs: "j", locations: "l", countries: "c", regions: "r", job_history: "jh" };
+export function semaOzetHtml() {
+  return `<h2 id="modal-baslik">🗺️ HR şeması</h2>
+    <p class="soluk">Sarı = birincil anahtar (PK), mor = başka tabloya bağlanan sütun (FK). Tam görünüm: <a href="#/sql/sema">Şema sayfası</a>.</p>
+    <div class="sema-izgara">${Object.entries(K.hr).map(([t, v]) => `<div class="kart sema-tablo"><h3>${t} <span class="soluk">${LAKAP[t] ? LAKAP[t] : ""}</span></h3><ul>`
+      + v.kolonlar.map((k) => `<li>${HR_PK[t]?.includes(k) ? '<span class="anahtar pk">PK</span>' : ""}${HR_FK[t]?.[k] ? `<span class="anahtar fk">FK→${HR_FK[t][k]}</span>` : ""}${k}</li>`).join("")
+      + "</ul></div>").join("")}</div>`;
+}
+export const semaDugmesi = () => modalAc(semaOzetHtml());
+
+// Kursun zaman çizelgesi (her cümlenin videodaki saniyesi) — ilk istekte bir kez yüklenir
+let zamanP = null;
+export const zaman = () => (zamanP ??= fetch("kurslar/sql/zaman.json").then((r) => r.json()));

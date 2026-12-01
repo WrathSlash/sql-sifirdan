@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SQL Sıfırdan</title>
+<meta name="description" content="Oracle SQL'i sıfırdan, HR şemasıyla ve gerçek veriyle öğreten Türkçe video kurs: dersler, alıştırmalar, SQL alanı ve deneme sınavı.">
+<meta name="theme-color" content="#0B1220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="atla" href="#icerik">İçeriğe geç</a>
+<header>
+  <div class="ust">
+    <a class="logo" href="#/">SQL <span>Sıfırdan</span></a>
+    <div class="ilerleme" title="Genel ilerleme"><span id="ilerleme-yazi"></span><div class="cubuk"><div id="ilerleme-cubuk"></div></div></div>
+    <form class="arama" id="arama-form" role="search">
+      <input id="arama-kutu" type="search" placeholder="Derslerde ara… (ör. LEFT JOIN)" aria-label="Derslerde ara">
+    </form>
+    <div class="odak" title="25 dk odak, 5 dk mola">
+      <span aria-hidden="true">⏱️</span><b id="odak-sure">25:00</b>
+      <button class="kucuk" id="odak-btn">Başlat</button>
+      <button class="kucuk" id="odak-sifirla" aria-label="Sayacı sıfırla">↺</button>
+    </div>
+  </div>
+  <nav id="sekmeler" aria-label="Bölümler">
+    <a href="#/sql" data-yol="sql">🎬 Dersler</a>
+    <a href="#/sql/alistirma" data-yol="alistirma">✍️ Alıştırmalar</a>
+    <a href="#/sql/tekrar" data-yol="tekrar">🔁 Tekrar <span class="rozet" id="tekrar-rozet" hidden></span></a>
+    <a href="#/sql/alan" data-yol="alan">🧪 SQL Alanı</a>
+    <a href="#/sql/sinav" data-yol="sinav">📝 Deneme Sınavı</a>
+    <a href="#/sql/sema" data-yol="sema">🗺️ Şema</a>
+    <a href="#/sql/kopya" data-yol="kopya">🗒️ Kopya Kağıdı</a>
+  </nav>
+</header>
+
+<main id="icerik" tabindex="-1"></main>
+
+<footer>
+  <p>Seslendirme yapay zekâ ile üretilmiştir (Chatterbox, MIT). Referans ses: Google FLEURS (CC-BY 4.0).
+  SQL motoru: sql.js (MIT). Veri: Oracle HR örnek şeması. Kurs içeriği kendi anlatımımızdır.</p>
+  <p><a href="#/bildirimler">Hata bildirimlerin</a> · <a href="#/hakkinda">Hakkında</a></p>
+</footer>
+
+<div class="modal" id="modal" hidden><div class="modal-kart" role="dialog" aria-modal="true" aria-labelledby="modal-baslik"><button class="kapat" id="modal-kapat" aria-label="Kapat">✕</button><div id="modal-icerik"></div></div></div>
+
+<script src="kurslar/sql/veri.js"></script>
+<script src="vendor/sql-wasm-ikili.js"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script src="js/sql-motor.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
