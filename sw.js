@@ -1,8 +1,9 @@
 // İnternetsiz çalışma: site kabuğu, veri ve SQL motoru önbellekte (videolar YouTube'dan, internet ister).
 // Ağ önce, olmazsa önbellek: güncelleme yayınlanınca hemen görünür, internet yoksa son sürüm açılır.
-const ONBELLEK = "sql-sifirdan-v1";
-const KABUK = ["./", "index.html", "css/site.css", "js/app.js", "js/ortak.js", "js/sql-motor.js",
-  "js/sayfalar/ana.js", "js/sayfalar/ders.js", "js/sayfalar/alistirma.js", "js/sayfalar/tekrar.js", "js/sayfalar/alan.js",
+// Yalnız aynı kökenden gelen BAŞARILI (200, tür "basic") yanıtlar önbelleğe girer; hata sayfaları girmez.
+const ONBELLEK = "sql-sifirdan-v2";
+const KABUK = ["./", "index.html", "css/site.css", "js/tema.js", "js/app.js", "js/ortak.js", "js/sql-motor.js",
+  "js/sayfalar/ana.js", "js/sayfalar/plan.js", "js/sayfalar/ders.js", "js/sayfalar/alistirma.js", "js/sayfalar/tekrar.js", "js/sayfalar/alan.js",
   "js/sayfalar/sinav.js", "js/sayfalar/sema.js", "js/sayfalar/kopya.js", "js/sayfalar/ara.js", "js/sayfalar/bildirimler.js",
   "vendor/sql-wasm.js", "vendor/sql-wasm-ikili.js", "kurslar/sql/veri.js", "kurslar/sql/zaman.json", "kurslar/sql/kopya.html",
   "manifest.webmanifest", "ikon.svg"];
@@ -11,6 +12,8 @@ self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((k) =>
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== "GET" || u.origin !== location.origin) return;   // YouTube vb. dış istekler önbelleğe alınmaz
-  e.respondWith(fetch(e.request).then((r) => { const k = r.clone(); caches.open(ONBELLEK).then((c) => c.put(e.request, k)); return r; })
-    .catch(() => caches.match(e.request, { ignoreSearch: true })));
+  e.respondWith(fetch(e.request).then((r) => {
+    if (r.ok && r.type === "basic") { const k = r.clone(); caches.open(ONBELLEK).then((c) => c.put(e.request, k)); }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });

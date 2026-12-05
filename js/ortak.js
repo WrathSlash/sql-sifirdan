@@ -13,9 +13,47 @@ export const sadelestir = (s) => String(s).toLocaleLowerCase("tr").replace(/[ı�
 
 // ---------- kalıcı durum (yalnız bu tarayıcıda; hesap gerekmez) ----------
 const ANAHTAR = "dersSitesi:sql:v1";
-export const durum = { izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, ayar: { otoDur: true, hiz: 1 } };
+export const durum = { izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } };
 try { const k = JSON.parse(localStorage.getItem(ANAHTAR) || "{}"); for (const a of Object.keys(durum)) if (k[a] !== undefined) durum[a] = typeof durum[a] === "object" && !Array.isArray(durum[a]) ? { ...durum[a], ...k[a] } : k[a]; } catch (_) {}
 export const kaydet = () => { try { localStorage.setItem(ANAHTAR, JSON.stringify(durum)); } catch (_) {} document.dispatchEvent(new Event("durum")); };
+
+// ---------- çalışma günleri (seri) ----------
+export const gunAnahtar = (t = new Date()) => `${t.getFullYear()}-${iki(t.getMonth() + 1)}-${iki(t.getDate())}`;
+// Bugün gerçekten çalışıldı (video izlendi, alıştırma ya da test çözüldü) → seri için işaretle
+export function isaretle() { const g = gunAnahtar(); if (!durum.gunler[g]) { durum.gunler[g] = 1; kaydet(); } }
+export function seri() {
+  let n = 0; const t = new Date();
+  if (!durum.gunler[gunAnahtar(t)]) t.setDate(t.getDate() - 1);   // bugün henüz çalışmadıysan seri dünden sayılır
+  while (durum.gunler[gunAnahtar(t)]) { n++; t.setDate(t.getDate() - 1); }
+  return n;
+}
+
+// ---------- 7 günlük plan ----------
+export const dersNo = (no) => K.dersler.find((d) => d.no === no);
+export const dk = (sn) => Math.max(1, Math.round((sn || 0) / 60));
+// Bugünün plan günü: bitmemiş dersi olan ilk gün (sırayla gitmeyen biri için de makul)
+export function planGunu() {
+  const i = K.plan.findIndex((g) => g.dersler.some((n) => !durum.izlendi[dersNo(n)?.id]));
+  return i < 0 ? K.plan.length - 1 : i;
+}
+
+// ---------- yedek (ilerleme yalnız bu tarayıcıda; başka cihaza taşımak için dosya) ----------
+export function yedekMetni() { return JSON.stringify({ tur: "sql-sifirdan-yedek", surum: 1, tarih: new Date().toISOString(), durum }, null, 1); }
+export function yedektenYukle(metin) {
+  if (metin.length > 2_000_000) throw new Error("Dosya çok büyük.");
+  const v = JSON.parse(metin);
+  if (!v || v.tur !== "sql-sifirdan-yedek" || typeof v.durum !== "object" || Array.isArray(v.durum)) throw new Error("Bu bir SQL Sıfırdan yedeği değil.");
+  const yeni = {};
+  for (const a of Object.keys(durum)) {
+    const gelen = v.durum[a];
+    if (gelen === undefined) continue;
+    const bekle = durum[a] === null ? "number" : Array.isArray(durum[a]) ? "array" : typeof durum[a];
+    const tur = gelen === null ? "null" : Array.isArray(gelen) ? "array" : typeof gelen;
+    if (tur !== bekle && !(a === "sonDers" && tur === "null")) throw new Error(`Yedekte "${a}" alanı bozuk.`);
+    yeni[a] = gelen;
+  }
+  Object.assign(durum, yeni); kaydet();
+}
 
 // ---------- SQL motoru (sql.js + Oracle taklidi; videolardaki gerçek HR verisi) ----------
 export let motor = null;
@@ -29,8 +67,8 @@ export function hucre(v) {
 }
 export function sonucHtml(r) {
   let h = "";
-  if (r.hata) h += `<div class="mesaj hata">✖ ${kacis(r.hata)}</div>`;
-  for (const ip of r.ipuclari || []) h += `<div class="mesaj ipucu">💡 ${kacis(ip)}</div>`;
+  if (r.hata) h += `<div class="mesaj hata">${kacis(r.hata)}</div>`;
+  for (const ip of r.ipuclari || []) h += `<div class="mesaj ipucu">İpucu: ${kacis(ip)}</div>`;
   if (!r.hata && r.kolonlar) {
     const goster = r.satirlar.slice(0, 300);
     h += `<div class="sonuc-kap"><table class="sonuc"><thead><tr><th></th>${r.kolonlar.map((k) => `<th>${kacis(k)}</th>`).join("")}</tr></thead><tbody>`
@@ -93,7 +131,7 @@ export const HR_FK = {
 };
 export const LAKAP = { employees: "e", departments: "d", jobs: "j", locations: "l", countries: "c", regions: "r", job_history: "jh" };
 export function semaOzetHtml() {
-  return `<h2 id="modal-baslik">🗺️ HR şeması</h2>
+  return `<h2 id="modal-baslik">HR şeması</h2>
     <p class="soluk">Sarı = birincil anahtar (PK), mor = başka tabloya bağlanan sütun (FK). Tam görünüm: <a href="#/sql/sema">Şema sayfası</a>.</p>
     <div class="sema-izgara">${Object.entries(K.hr).map(([t, v]) => `<div class="kart sema-tablo"><h3>${t} <span class="soluk">${LAKAP[t] ? LAKAP[t] : ""}</span></h3><ul>`
       + v.kolonlar.map((k) => `<li>${HR_PK[t]?.includes(k) ? '<span class="anahtar pk">PK</span>' : ""}${HR_FK[t]?.[k] ? `<span class="anahtar fk">FK→${HR_FK[t][k]}</span>` : ""}${k}</li>`).join("")

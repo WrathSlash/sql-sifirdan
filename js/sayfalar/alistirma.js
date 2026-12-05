@@ -1,19 +1,19 @@
 // Alıştırma ve test kartları (her yerde aynı bileşen) + Alıştırmalar sayfası
-import { K, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorHazir, motor, semaDugmesi } from "../ortak.js";
+import { K, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorHazir, motor, semaDugmesi, isaretle } from "../ortak.js";
 
 // a: {id, ders, soru, ipucu, cevap, sirali}; sec.sonuc(dogru) çağrılır (tekrar sayfası için)
 export function alistirmaKart(kap, a, sayac, sec = {}) {
   const cozuldu = durum.alistirma[a.id];
   kap.innerHTML = `
-    <div class="adim-say">${kacis(sayac)} · Ders ${iki(a.ders)} ${cozuldu ? '· <span style="color:var(--dogru)">✔ çözüldü</span>' : ""}</div>
+    <div class="adim-say">${kacis(sayac)} · Ders ${iki(a.ders)} ${cozuldu ? '· <span style="color:var(--dogru)">✓ çözüldü</span>' : ""}</div>
     <div class="soru">${md(a.soru)}</div>
-    ${a.ipucu ? `<button class="kucuk ipucu-btn">💡 İpucu</button><div class="ipucu-kutu" hidden>${md(a.ipucu)}</div>` : ""}
+    ${a.ipucu ? `<button class="kucuk ipucu-btn">İpucu</button><div class="ipucu-kutu" hidden>${md(a.ipucu)}</div>` : ""}
     <textarea class="editor" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="SELECT …&#10;FROM …" aria-label="SQL sorgun"></textarea>
     <div class="dugmeler">
       <button class="ana calistir">▶ Çalıştır</button>
-      <button class="yesil kontrol">✔ Kontrol et</button>
+      <button class="yesil kontrol">Kontrol et</button>
       <button class="kucuk cevap-btn">Cevabı göster</button>
-      <button class="kucuk sema-btn" title="Tablolar ve sütunlar">🗺️ Şema</button>
+      <button class="kucuk sema-btn" title="Tablolar ve sütunlar">Şema</button>
     </div>
     <div class="geri-bildirim" aria-live="polite"></div><div class="sonuc-alan"></div>
     <div class="cevap" hidden><div class="soluk">Örnek cevap (başka doğru yazımlar da olabilir):</div><div class="cevap-kod">${kacis(a.cevap)}</div></div>`;
@@ -25,8 +25,8 @@ export function alistirmaKart(kap, a, sayac, sec = {}) {
   $(".kontrol", kap).onclick = async () => {
     const { r, k } = await kontrolEt(ta.value, a.cevap, a.sirali);
     $(".sonuc-alan", kap).innerHTML = sonucHtml(r);
-    $(".geri-bildirim", kap).innerHTML = `<div class="mesaj ${k.dogru ? "dogru" : "yanlis"}">${k.dogru ? "✅" : "🤔"} ${kacis(k.mesaj)}</div>`;
-    if (k.dogru) { if (!cevapGoruldu) { durum.alistirma[a.id] = true; kaydet(); } }
+    $(".geri-bildirim", kap).innerHTML = `<div class="mesaj ${k.dogru ? "dogru" : "yanlis"}">${kacis(k.mesaj)}</div>`;
+    if (k.dogru) { isaretle(); if (!cevapGoruldu) { durum.alistirma[a.id] = true; kaydet(); } }
     else if (ta.value.trim() && !r.hata) deftereEkle("alistirma", a.id);   // mantık hatası → tekrar defterine
     sec.sonuc?.(k.dogru);
   };
@@ -41,10 +41,10 @@ export function testKart(kap, t, sayac, sec = {}) {
   const ciz = (secim) => {
     kap.innerHTML = `<div class="adim-say">${kacis(sayac)} · Ders ${iki(t.ders)}</div><div class="soru">${md(t.soru)}</div>`
       + sira.map((s) => `<button class="secenek ${secim === null ? "" : s === t.dogru ? "dogru" : s === secim ? "yanlis" : ""}" data-s="${s}" ${secim !== null ? "disabled" : ""}>${md(t.secenekler[s])}</button>`).join("")
-      + (secim !== null ? `<div class="mesaj ${secim === t.dogru ? "dogru" : "yanlis"}">${secim === t.dogru ? "✅ Doğru!" : "❌ Olmadı."} ${md(t.aciklama || "")}</div>` : "");
+      + (secim !== null ? `<div class="mesaj ${secim === t.dogru ? "dogru" : "yanlis"}">${secim === t.dogru ? "Doğru." : "Olmadı."} ${md(t.aciklama || "")}</div>` : "");
     kap.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => {
       const s = +b.dataset.s, ok = s === t.dogru;
-      durum.testler[t.id] = ok; if (!ok) deftereEkle("test", t.id); kaydet();
+      durum.testler[t.id] = ok; if (!ok) deftereEkle("test", t.id); isaretle(); kaydet();
       sec.sonuc?.(ok); ciz(s);
     });
   };
@@ -55,8 +55,8 @@ export function alistirmaSayfasi(main, q) {
   let filtre = q.get("ders") ?? "hepsi", sira = 0;
   const dersNo = [...new Set(K.alistirmalar.map((a) => a.ders))];
   main.innerHTML = `
-    <h1>Alıştırmalar</h1>
-    <p class="soluk">Videolardaki "dur ve dene" soruları (${K.alistirmalar.length}). Sonuçlar gerçek HR verisinden gelir; Oracle'da hata verecek yazımlar burada da hata verir.</p>
+    <div class="sayfa-bas"><h1>Alıştırmalar</h1>
+    <p class="soluk">Videolardaki ${K.alistirmalar.length} dur ve dene sorusu. Sonuçlar gerçek HR verisinden gelir; Oracle'da hata veren yazım burada da hata verir. Yanlış yaptıkların Tekrar'a düşer.</p></div>
     <div class="filtre">
       <select id="al-ders" aria-label="Ders seç">
         <option value="hepsi">Bütün alıştırmalar (${K.alistirmalar.length})</option>
@@ -70,7 +70,7 @@ export function alistirmaSayfasi(main, q) {
   const liste = () => K.alistirmalar.filter((a) => filtre === "hepsi" || (filtre === "cozulmemis" ? !durum.alistirma[a.id] : a.ders === +filtre));
   const goster = () => {
     const l = liste();
-    if (!l.length) { $("#al-kart").innerHTML = `<div class="kart">Bu seçimde alıştırma yok. ${filtre === "cozulmemis" ? "Hepsini çözmüşsün! 🎉" : ""}</div>`; $("#al-sayac").textContent = ""; return; }
+    if (!l.length) { $("#al-kart").innerHTML = `<div class="kart">Bu seçimde alıştırma yok. ${filtre === "cozulmemis" ? "Hepsini çözmüşsün." : ""}</div>`; $("#al-sayac").textContent = ""; return; }
     sira = Math.max(0, Math.min(sira, l.length - 1));
     $("#al-sayac").textContent = `${sira + 1} / ${l.length}`;
     const div = document.createElement("div"); div.className = "kart"; $("#al-kart").replaceChildren(div);

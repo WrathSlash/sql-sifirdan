@@ -7,14 +7,14 @@ const ANAHTAR = "dersSitesi:sql:alan";
 export function alanSayfasi(main, q) {
   let yazi = q.get("sorgu") || (() => { try { return localStorage.getItem(ANAHTAR); } catch (_) { return null; } })() || ORNEK;
   main.innerHTML = `
-    <h1>🧪 SQL Alanı</h1>
-    <p class="soluk">İstediğin sorguyu yaz, <b>Ctrl + Enter</b>. Okuldaki gibi: Oracle'da hata verecek yazımlar burada da hata verir. Yazdığın sorgu bu tarayıcıda saklanır.</p>
+    <h1>SQL Alanı</h1>
+    <p class="soluk">Okuldaki SQL Developer gibi: sorguyu yaz, <span class="kisayol">Ctrl</span> + <span class="kisayol">Enter</span>. Oracle'da hata veren yazım burada da hata verir. Son sorgun bu tarayıcıda kalır.</p>
     <div class="alan-izgara">
       <div>
         <div class="bolum-ad">Tablolar (tıkla: hepsini getir)</div>
         ${Object.entries(K.hr).map(([t, v]) => `<button class="tablo-btn kucuk" data-t="${t}">${t} <span class="soluk">${v.satirlar.length}</span></button>`).join("")}
         <div class="bolum-ad">Anahtar haritası</div>
-        <div class="soluk" style="font-size:14px;font-family:var(--kod);line-height:1.7">e.department_id → d<br>e.job_id → j<br>d.location_id → l<br>l.country_id → c<br>c.region_id → r<br>e.manager_id → e (kendisi)</div>
+        <div class="harita-kucuk">e.department_id → d<br>e.job_id → j<br>d.location_id → l<br>l.country_id → c<br>c.region_id → r<br>e.manager_id → e (kendisi)</div>
         <p style="font-size:14px"><a href="#/sql/sema">Tüm sütunlar →</a></p>
       </div>
       <div>

@@ -1,4 +1,4 @@
-// Arama: 37 dersin dökümünde (her cümle videodaki saniyesiyle) "bu konu nerede anlatılmıştı?" → tıkla, video o saniyede açılsın
+// Arama: bütün derslerin dökümünde (her cümle videodaki saniyesiyle) "bu konu nerede anlatılmıştı?" → tıkla, video o saniyede açılsın
 import { K, $, kacis, iki, sureYaz, zaman, sadelestir } from "../ortak.js";
 
 export async function aramaSayfasi(main, q) {
@@ -22,11 +22,11 @@ export async function aramaSayfasi(main, q) {
     let h = kacis(m);
     for (const t of terimler) {
       const s = sadelestir(m); const i = s.indexOf(t);
-      if (i >= 0 && s.length === m.length) { const parca = m.slice(i, i + t.length); h = h.replace(kacis(parca), `<mark>${kacis(parca)}</mark>`); }
+      if (i >= 0 && s.length === m.length) { const parca = m.slice(i, i + t.length); h = h.replace(kacis(parca), () => `<mark>${kacis(parca)}</mark>`); }
     }
     return h;
   };
-  main.innerHTML = `<h1>🔎 "${kacis(q)}"</h1>
+  main.innerHTML = `<h1>Arama: "${kacis(q)}"</h1>
     <p class="soluk">${sonuc.length ? `${new Set(sonuc.map((x) => x.d.no)).size} derste ${sonuc.length} yerde geçiyor. Tıkla: video o saniyeden açılır.` : "Hiçbir derste bulunamadı. Daha kısa ya da farklı bir kelime dene (ör. JOIN, NULL, ortalama)."}</p>
     <div class="arama-sonuc">${goster.map(({ d, c }) => `<a href="#/sql/ders/${d.no}?t=${Math.floor(c.t)}"><div>${vurgula(c.m)}</div><div class="yer">Ders ${iki(d.no)} · ${kacis(d.baslik)} · ${sureYaz(c.t)}</div></a>`).join("")}</div>`;
   return null;

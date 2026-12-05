@@ -141,6 +141,44 @@ function icIceToplama(sql) {
   return sql;
 }
 
+// Oracle'ın  x > ALL (alt sorgu),  x <= ANY (…)  karşılaştırmaları (SQLite bilmez) → tek değerli alt sorgu.
+// ALL: > / >= → en büyük, < / <= → en küçük; boş küme → doğru; kümede NULL → bilinmiyor. = ALL: hepsi aynıysa o değer.
+// ANY/SOME: > / >= → en küçük, < / <= → en büyük. hr-veri.py _hepsi_herhangi ile AYNI (vize Soru 10).
+function hepsiHerhangi(sql) {
+  for (;;) {
+    const mask = maskele(sql);
+    const desen = /(<=|>=|<|>|=)\s*(ALL|ANY|SOME)\s*\(\s*SELECT\b/gi;
+    let m, son = null;
+    while ((m = desen.exec(mask))) son = m;          // en sondakinden başla (iç içe olanlar önce)
+    if (!son) return sql;
+    const op = son[1], tur = son[2].toUpperCase();
+    const bas = mask.indexOf("(", son.index + son[0].search(/(ALL|ANY|SOME)/i));
+    let derin = 0, i = bas;
+    for (; i < mask.length; i++) { if (mask[i] === "(") derin++; else if (mask[i] === ")" && --derin === 0) break; }
+    const alt = sql.slice(bas + 1, i), altm = mask.slice(bas + 1, i);
+    const s = altm.match(/^\s*SELECT\s+/i)[0].length;
+    let f = -1; derin = 0;
+    for (let j = s; j < altm.length; j++) {
+      if (altm[j] === "(") derin++; else if (altm[j] === ")") derin--;
+      if (derin === 0 && /^FROM\b/i.test(altm.slice(j)) && !/\w/.test(altm[j - 1])) { f = j; break; }
+    }
+    if (f < 0) return sql;
+    const alt2 = `SELECT ${ifadeAl(alt.slice(s, f))} AS _v ${alt.slice(f)}`;
+    let ic;
+    if (tur === "ALL") {
+      if (op === "=") ic = "CASE WHEN COUNT(_v) < COUNT(*) OR MIN(_v) <> MAX(_v) THEN NULL ELSE MIN(_v) END";
+      else {
+        const buyuk = op === ">" || op === ">=";
+        ic = `CASE WHEN COUNT(*) = 0 THEN ${buyuk ? "-1e308" : "1e308"} WHEN COUNT(_v) < COUNT(*) THEN NULL ELSE ${buyuk ? "MAX" : "MIN"}(_v) END`;
+      }
+    } else {
+      if (op === "=") return sql;
+      ic = `${op === ">" || op === ">=" ? "MIN" : "MAX"}(_v)`;
+    }
+    sql = sql.slice(0, son.index) + `${op} (SELECT ${ic} FROM (${alt2}) _hh)` + sql.slice(i + 1);
+  }
+}
+
 // Tek değer bekleyen karşılaştırmadaki (=, <, > …) alt sorgular. Oracle, bunlar birden çok satır döndürürse
 // ORA-01427 verir; SQLite ilk satırı alıp sessizce devam eder → calistir() ayrıca denetler (hr-veri.py ile AYNI).
 function tekSatirAltSorgular(s) {
@@ -163,10 +201,43 @@ function oracleUyarla(sql) {
   s = s.replace(/'([1-9]\d*)'/g, "$1");
   // = ANY / = SOME (alt sorgu) → IN ; <> ALL / != ALL → NOT IN (hr2: hocanın Clerk sorgusu)
   s = s.replace(/=\s*(ANY|SOME)\s*\(/gi, " IN (").replace(/(<>|!=)\s*ALL\s*\(/gi, " NOT IN (");
+  s = hepsiHerhangi(s);   // > ALL, <= ALL, > ANY … (vize Soru 10)
   s = icIceToplama(s);
   s = argumanaGoreAdlandir(s, "TRUNC", (n) => (n === 2 ? "TRUNC2" : null));
   s = argumanaGoreAdlandir(s, "TO_CHAR", (n) => (n === 1 ? "TO_CHAR1" : null));
+  s = nullSirasi(s);
   return s;
+}
+
+// Oracle: NULL sıralamada en büyük değer gibidir → ASC'de NULLS LAST, DESC'de NULLS FIRST varsayılan
+// (docs.oracle.com sqlrf SELECT order_by_clause). SQLite tersini yapar → her ORDER BY öğesine açıkça eklenir.
+// hr-veri.py _null_sirasi ile AYNI.
+function nullSirasi(sql) {
+  const m = maskele(sql), yerler = [];
+  const desen = /\border\s+by\b/gi;
+  let x;
+  while ((x = desen.exec(m))) yerler.push(x.index + x[0].length);
+  for (const bas of yerler.reverse()) {
+    let derin = 0, i = bas;
+    const kes = [bas];
+    for (; i < m.length; i++) {
+      const ch = m[i];
+      if (ch === "(") derin++;
+      else if (ch === ")") { if (derin === 0) break; derin--; }
+      else if (ch === "," && derin === 0) kes.push(i + 1);
+    }
+    const son = i;
+    const yeni = kes.map((a, j) => {
+      const ham = sql.slice(a, j + 1 < kes.length ? kes[j + 1] - 1 : son);
+      let govde = ham.trimEnd();
+      const kuyruk = ham.slice(govde.length);
+      if (!/\bnulls\s+(first|last)$/i.test(govde) && govde.trim())
+        govde += /\bdesc$/i.test(govde) ? " NULLS FIRST" : " NULLS LAST";
+      return govde + kuyruk;
+    });
+    sql = sql.slice(0, bas) + yeni.join(",") + sql.slice(son);
+  }
+  return sql;
 }
 
 // SELECT parçasından takma adı at: "e.salary * 12 AS yillik" → "e.salary * 12", "d.department_name ad" → "d.department_name"
@@ -366,7 +437,7 @@ class SqlMotoru {
         }
       }
     }
-    return { dogru: true, mesaj: "Doğru! Sonuç beklenenle birebir aynı. 🎉" };
+    return { dogru: true, mesaj: "Doğru. Sonuç beklenenle birebir aynı." };
   }
 }
 

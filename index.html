@@ -3,48 +3,62 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Güvenlik: yalnız kendi dosyalarımız + YouTube oynatıcısı. Satır içi betik yok; sql.js için yalnız WebAssembly derlemesine izin. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://www.youtube.com https://s.ytimg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self'; font-src 'self'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'; worker-src 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <title>SQL Sıfırdan</title>
-<meta name="description" content="Oracle SQL'i sıfırdan, HR şemasıyla ve gerçek veriyle öğreten Türkçe video kurs: dersler, alıştırmalar, SQL alanı ve deneme sınavı.">
-<meta name="theme-color" content="#0B1220">
+<meta name="description" content="Oracle SQL'i sıfırdan, HR şemasıyla ve gerçek veriyle anlatan Türkçe video kurs. Dersler, alıştırmalar, SQL alanı ve deneme sınavı.">
+<meta name="theme-color" content="#121417">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="ikon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/site.css">
+<script src="js/tema.js"></script>
 </head>
 <body>
 <a class="atla" href="#icerik">İçeriğe geç</a>
 <header>
   <div class="ust">
-    <a class="logo" href="#/">SQL <span>Sıfırdan</span></a>
-    <div class="ilerleme" title="Genel ilerleme"><span id="ilerleme-yazi"></span><div class="cubuk"><div id="ilerleme-cubuk"></div></div></div>
-    <form class="arama" id="arama-form" role="search">
-      <input id="arama-kutu" type="search" placeholder="Derslerde ara… (ör. LEFT JOIN)" aria-label="Derslerde ara">
-    </form>
-    <div class="odak" title="25 dk odak, 5 dk mola">
-      <span aria-hidden="true">⏱️</span><b id="odak-sure">25:00</b>
-      <button class="kucuk" id="odak-btn">Başlat</button>
-      <button class="kucuk" id="odak-sifirla" aria-label="Sayacı sıfırla">↺</button>
+    <a class="logo" href="#/">SQL<span>Sıfırdan</span></a>
+    <nav id="sekmeler" aria-label="Bölümler">
+      <a href="#/" data-yol="ana">Bugün</a>
+      <a href="#/sql/plan" data-yol="plan">Plan</a>
+      <a href="#/sql" data-yol="sql">Dersler</a>
+      <a href="#/sql/alistirma" data-yol="alistirma">Alıştırma</a>
+      <a href="#/sql/tekrar" data-yol="tekrar">Tekrar<span class="rozet" id="tekrar-rozet" hidden></span></a>
+      <a href="#/sql/alan" data-yol="alan">SQL Alanı</a>
+      <a href="#/sql/sinav" data-yol="sinav">Deneme</a>
+      <a href="#/sql/sema" data-yol="sema">Şema</a>
+      <a href="#/sql/kopya" data-yol="kopya">Kopya</a>
+    </nav>
+    <div class="ust-sag">
+      <form class="arama" id="arama-form" role="search">
+        <input id="arama-kutu" type="search" placeholder="Ara: LEFT JOIN, NULL…" aria-label="Derslerde ara" maxlength="80">
+      </form>
+      <div class="odak" id="odak" title="Odak sayacı: 25 dakika çalış, 5 dakika mola">
+        <b id="odak-sure">25:00</b>
+        <button class="kucuk" id="odak-btn">Başlat</button>
+        <button class="kucuk sade" id="odak-sifirla" aria-label="Sayacı sıfırla">↺</button>
+      </div>
+      <button class="kucuk sade" id="tema-btn" aria-label="Açık/koyu tema">◐</button>
     </div>
   </div>
-  <nav id="sekmeler" aria-label="Bölümler">
-    <a href="#/sql" data-yol="sql">🎬 Dersler</a>
-    <a href="#/sql/alistirma" data-yol="alistirma">✍️ Alıştırmalar</a>
-    <a href="#/sql/tekrar" data-yol="tekrar">🔁 Tekrar <span class="rozet" id="tekrar-rozet" hidden></span></a>
-    <a href="#/sql/alan" data-yol="alan">🧪 SQL Alanı</a>
-    <a href="#/sql/sinav" data-yol="sinav">📝 Deneme Sınavı</a>
-    <a href="#/sql/sema" data-yol="sema">🗺️ Şema</a>
-    <a href="#/sql/kopya" data-yol="kopya">🗒️ Kopya Kağıdı</a>
-  </nav>
+  <div class="genel-cubuk" title="Genel ilerleme"><div id="ilerleme-cubuk"></div></div>
+  <div class="odak-serit" id="odak-serit" role="status" hidden></div>
 </header>
 
 <main id="icerik" tabindex="-1"></main>
 
 <footer>
-  <p>Seslendirme yapay zekâ ile üretilmiştir (Chatterbox, MIT). Referans ses: Google FLEURS (CC-BY 4.0).
-  SQL motoru: sql.js (MIT). Veri: Oracle HR örnek şeması. Kurs içeriği kendi anlatımımızdır.</p>
-  <p><a href="#/bildirimler">Hata bildirimlerin</a> · <a href="#/hakkinda">Hakkında</a></p>
+  <div class="ic">
+    <div>
+      <p>Seslendirme yapay zekâ ile üretildi (Chatterbox, MIT). Referans ses: Google FLEURS (CC-BY 4.0).</p>
+      <p>SQL motoru sql.js (MIT). Veri: Oracle HR örnek şeması (MIT). Anlatım bize ait.</p>
+    </div>
+    <p><a href="#/bildirimler">Hata bildirimlerin</a> · <a href="#/hakkinda">Hakkında ve yedek</a></p>
+  </div>
 </footer>
 
-<div class="modal" id="modal" hidden><div class="modal-kart" role="dialog" aria-modal="true" aria-labelledby="modal-baslik"><button class="kapat" id="modal-kapat" aria-label="Kapat">✕</button><div id="modal-icerik"></div></div></div>
+<div class="modal" id="modal" hidden><div class="modal-kart" role="dialog" aria-modal="true" aria-labelledby="modal-baslik"><button class="kapat kucuk" id="modal-kapat" aria-label="Kapat">✕</button><div id="modal-icerik"></div></div></div>
 
 <script src="kurslar/sql/veri.js"></script>
 <script src="vendor/sql-wasm-ikili.js"></script>

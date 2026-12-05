@@ -8,9 +8,9 @@ export function tekrarSayfasi(main) {
   const ciz = () => {
     const bekleyen = Object.entries(durum.defter).filter(([, o]) => o.sonraki > Date.now()).sort((a, b) => a[1].sonraki - b[1].sonraki);
     main.innerHTML = `
-      <h1>🔁 Tekrar</h1>
+      <h1>Tekrar</h1>
       <p class="soluk">Yanlış yaptığın, cevabına baktığın sorular buraya düşer ve <b>1, 3, 7, 14, 30</b> gün arayla geri gelir.
-        Doğru çözdükçe aralık uzar; 5 kez üst üste doğru çözünce defterden çıkar. Unutmanın en etkili ilacı bu.</p>
+        Doğru çözdükçe aralık uzar; üst üste 5 kez doğru çözünce defterden çıkar.</p>
       <div class="sayi-kutu" style="margin:14px 0">
         <div><b>${vadesiGelen().length}</b><span>bugün tekrar edilecek</span></div>
         <div><b>${Object.keys(durum.defter).length}</b><span>defterdeki toplam soru</span></div>
@@ -21,7 +21,7 @@ export function tekrarSayfasi(main) {
     $("#hepsini-calis") && ($("#hepsini-calis").onclick = () => { hepsi = true; liste = Object.keys(durum.defter); sira = 0; ciz(); });
     const kap = $("#tekrar-kart");
     if (sira >= liste.length) {
-      kap.innerHTML = `<div class="kart">${tumu.length ? "Bugünlük bu kadar! 🎉 Sıradaki tekrarlar zamanı gelince burada olacak." : "Defterin boş. Alıştırma ve testlerde yanlış yaptığın sorular buraya gelir."}
+      kap.innerHTML = `<div class="kart">${tumu.length ? "Bugünlük bu kadar. Sıradaki tekrarlar zamanı gelince burada olacak." : "Defterin boş. Alıştırma ve testlerde yanlış yaptığın sorular buraya gelir."}
         <div class="dugmeler"><a class="dugme ana" href="#/sql/alistirma?ders=cozulmemis">Yeni alıştırma çöz</a></div></div>`;
       return;
     }

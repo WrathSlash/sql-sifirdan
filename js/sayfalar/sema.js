@@ -3,7 +3,7 @@ import { K, $, kacis, hucre, HR_PK, HR_FK, LAKAP } from "../ortak.js";
 
 export function semaSayfasi(main) {
   main.innerHTML = `
-    <h1>🗺️ HR şeması</h1>
+    <h1>HR şeması</h1>
     <p class="soluk">Kurstaki bütün sorgular bu 7 tabloyla. <span class="anahtar pk">PK</span> = birincil anahtar (her satırda tek),
       <span class="anahtar fk">FK</span> = başka tablodaki birincil anahtara bağlanan sütun. JOIN'deki eşleşme şartı hep FK = PK'dir.</p>
     <div class="harita"><b>Anahtar haritası</b> (lakaplar kurstaki gibi)<br>

@@ -15,7 +15,7 @@ function giris(main) {
   const gecmis = durum.sinavlar.slice(-6).reverse();
   main.innerHTML = `
     <div class="kart">
-      <h1>📝 Deneme sınavı</h1>
+      <h1>Deneme sınavı</h1>
       <p>Her seferinde farklı sorular: dersin mini testlerinden <b>çoktan seçmeli</b> + notlarındaki sınav sorularından <b>sorgu yazma</b>. 100 puan üzerinden.</p>
       <div class="mod-sec">
         <label><input type="radio" name="tur" value="tam" checked><b>Tam deneme</b><br><span class="soluk">10 test + 5 sorgu · 45 dk</span></label>
@@ -25,7 +25,7 @@ function giris(main) {
         <label><input type="radio" name="mod" value="bilgisayar" checked><b>Bilgisayar modu</b><br><span class="soluk">Sorguyu çalıştırıp sonucu görebilirsin (laboratuvar sınavı gibi).</span></label>
         <label><input type="radio" name="mod" value="kagit"><b>Kâğıt modu</b><br><span class="soluk">Çalıştırma yok: yazılı sınav gibi kafanda çözersin. En gerçekçi prova.</span></label>
       </div>
-      <button class="ana" id="sinav-basla">📝 Sınavı başlat</button>
+      <button class="ana" id="sinav-basla">Sınavı başlat</button>
       ${gecmis.length ? `<h3 style="margin-top:20px">Önceki denemelerin</h3><ul>${gecmis.map((s) => `<li>${new Date(s.tarih).toLocaleString("tr-TR")} — <b>${s.puan}</b> puan${s.tur ? ` · ${TURLER[s.tur]?.ad || ""}` : ""}${s.mod === "kagit" ? " · kâğıt" : ""}</li>`).join("")}</ul>` : ""}
     </div>`;
   $("#sinav-basla").onclick = () => {
@@ -52,7 +52,7 @@ function ciz(main) {
     govde = `<div class="soluk">Sorgu yaz · ${Math.round(puanlar().sorgu)} puan</div><div class="soru">${kacis(s.soru)}</div>
       <textarea class="editor" id="sinav-editor" spellcheck="false" autocapitalize="off" aria-label="Cevabın">${kacis(s.yazi)}</textarea>
       <div class="dugmeler">${sinav.mod === "bilgisayar" ? `<button class="ana" id="sinav-calistir">▶ Çalıştır (Ctrl+Enter)</button>` : ""}
-        <button class="kucuk" id="sinav-sema">🗺️ Şema</button>
+        <button class="kucuk" id="sinav-sema">Şema</button>
         <span class="soluk">${sinav.mod === "bilgisayar" ? "Sonucu görebilirsin; doğruluk sınav sonunda puanlanır." : "Kâğıt modu: çalıştırma yok."}</span></div><div id="sinav-sonuc"></div>`;
   }
   main.innerHTML = `
@@ -101,7 +101,7 @@ async function bitir(main) {
   const testSatir = sinav.test.map((t) => {
     const ok = t.secim === t.dogru; if (ok) puan += P.test; else { donulecek.add(t.ders); deftereEkle("test", t.id); }
     konuEkle(t.ders, ok ? P.test : 0, P.test);
-    return `<div class="kart" style="margin-bottom:10px"><div class="soru" style="font-size:17px">${ok ? "✅" : "❌"} ${md(t.soru)}</div>
+    return `<div class="kart" style="margin-bottom:10px"><div class="soru" style="font-size:17px">${ok ? "✓" : "✗"} ${md(t.soru)}</div>
       ${t.secim !== null && !ok ? `<div>Senin cevabın: ${md(t.secenekler[t.secim])}</div>` : t.secim === null ? "<div>Boş bıraktın.</div>" : ""}<div>Doğru: <b>${md(t.secenekler[t.dogru])}</b></div>
       <div class="soluk">${md(t.aciklama || "")} · <a href="#/sql/ders/${t.ders}">Ders ${iki(t.ders)}</a></div></div>`;
   }).join("");
@@ -110,7 +110,7 @@ async function bitir(main) {
     const k = s.yazi.trim() ? (r.hata ? { dogru: false, mesaj: r.hata } : motor.karsilastir(r, ref, s.sirali)) : { dogru: false, mesaj: "Boş bırakıldı." };
     if (k.dogru) puan += P.sorgu; else { donulecek.add(s.ders); deftereEkle("sinav", s.id); }
     konuEkle(s.ders, k.dogru ? P.sorgu : 0, P.sorgu);
-    return `<div class="kart" style="margin-bottom:10px"><div class="soru" style="font-size:17px">${k.dogru ? "✅" : "❌"} ${kacis(s.soru)}</div>
+    return `<div class="kart" style="margin-bottom:10px"><div class="soru" style="font-size:17px">${k.dogru ? "✓" : "✗"} ${kacis(s.soru)}</div>
       ${s.yazi.trim() ? `<div class="soluk">Senin cevabın:</div><div class="cevap-kod">${kacis(s.yazi)}</div>` : ""}
       ${k.dogru ? "" : `<div class="mesaj yanlis">${kacis(k.mesaj)}</div>`}<div class="soluk">Örnek cevap · <a href="#/sql/ders/${s.ders}">Ders ${iki(s.ders)}</a>:</div><div class="cevap-kod">${kacis(s.cevap)}</div></div>`;
   }).join("");
