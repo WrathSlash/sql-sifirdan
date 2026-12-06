@@ -34,6 +34,45 @@ const ytHazir = () => (ytP ??= new Promise((coz, red) => {
   document.head.appendChild(s);
 }));
 
+// ---------- Bunny Stream (player.js; Bunny'nin derlemesinin YEREL kopyası: vendor/playerjs.min.js) ----------
+let pjsP = null;
+const pjsHazir = () => (pjsP ??= new Promise((coz, red) => {
+  if (window.playerjs) return coz(window.playerjs);
+  const s = document.createElement("script"); s.src = "vendor/playerjs.min.js";
+  s.onload = () => coz(window.playerjs); s.onerror = () => red(new Error("Oynatıcı yüklenemedi."));
+  document.head.appendChild(s);
+}));
+
+// YT.Player'ın burada kullanılan yüzünü taklit eder (getCurrentTime, getPlayerState, playVideo, pauseVideo, seekTo, setPlaybackRate, destroy)
+function bunnyOynatici(kap, lib, guid, bas, olay) {
+  const ifr = document.createElement("iframe");
+  ifr.src = `https://player.mediadelivery.net/embed/${encodeURIComponent(lib)}/${encodeURIComponent(guid)}?autoplay=false&preload=true`;
+  ifr.title = "Ders videosu";
+  ifr.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  ifr.allowFullscreen = true;
+  ifr.referrerPolicy = "strict-origin-when-cross-origin";   // izinli alan adı denetimi için gerekli
+  kap.replaceChildren(ifr);
+  const p = new window.playerjs.Player(ifr);
+  let t = bas || 0, oynuyor = false;
+  const o = {
+    getCurrentTime: () => t,
+    getPlayerState: () => (oynuyor ? 1 : 2),
+    playVideo: () => p.play(),
+    pauseVideo: () => p.pause(),
+    seekTo: (s) => { t = s; p.setCurrentTime(s); },
+    setPlaybackRate: (r) => p.setPlaybackRate(r),
+    destroy: () => { try { p.off("timeupdate"); p.off("play"); p.off("pause"); p.off("ended"); } catch (_) {} ifr.remove(); },
+  };
+  p.on("ready", () => {
+    p.on("timeupdate", (v) => { if (v && Number.isFinite(+v.seconds)) t = +v.seconds; });
+    p.on("play", () => { oynuyor = true; });
+    p.on("pause", () => { oynuyor = false; });
+    p.on("ended", () => { oynuyor = false; olay.bitti(); });
+    olay.hazir(o);
+  });
+  return o;
+}
+
 export async function dersSayfasi(main, no, baslangic) {
   const d = K.dersler.find((x) => x.no === no);
   if (!d) { main.innerHTML = `<div class="kart">Ders bulunamadı. <a href="#/sql">Ders listesi</a></div>`; return null; }
@@ -58,7 +97,7 @@ export async function dersSayfasi(main, no, baslangic) {
     <p class="soluk" style="margin-top:-4px">${kacis(d.alt)}</p>
     <div class="ders-izgara">
       <div>
-        <div class="oynatici" id="oynatici">${d.youtube ? '<div id="yt"></div>' : `<div class="video-yok"><div>Bu dersin videosu henüz yüklenmedi.<br><span class="soluk">Döküm, alıştırmalar ve testler şimdiden açık.</span></div></div>`}</div>
+        <div class="oynatici" id="oynatici">${d.bunny || d.youtube ? '<div id="yt"></div>' : `<div class="video-yok"><div>Bu dersin videosu henüz yüklenmedi.<br><span class="soluk">Döküm, alıştırmalar ve testler şimdiden açık.</span></div></div>`}</div>
         <div class="video-araclar">
           <button class="kucuk" data-v="geri" title="10 saniye geri (J)">−10 sn</button>
           <button class="kucuk" data-v="ileri" title="10 saniye ileri (L)">+10 sn</button>
@@ -159,7 +198,17 @@ export async function dersSayfasi(main, no, baslangic) {
     }
   };
 
-  if (d.youtube) {
+  const bitti = () => { durum.izlendi[d.id] = true; durum.konum[d.id] = 0; isaretle(); kaydet(); bildir(alist.length ? "Ders bitti. Sıra alıştırmalarda." : "Ders bitti."); $("#ders-alistirmalari")?.scrollIntoView({ behavior: "smooth" }); };
+  if (d.bunny) {
+    try {
+      await pjsHazir();
+      oyn = bunnyOynatici($("#yt").parentElement, K.bunny, d.bunny, sonT, {
+        hazir: (o) => { if (durum.ayar.hiz !== 1) o.setPlaybackRate(durum.ayar.hiz); if (sonT > 0) o.seekTo(sonT); if (baslangic) o.playVideo(); },
+        bitti,
+      });
+      zamanlayici = setInterval(tik, 250);
+    } catch (e) { $("#oynatici").innerHTML = `<div class="video-yok">${kacis(e.message)}</div>`; }
+  } else if (d.youtube) {
     try {
       const YT = await ytHazir();
       oyn = new YT.Player("yt", {
@@ -167,7 +216,7 @@ export async function dersSayfasi(main, no, baslangic) {
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 1, cc_lang_pref: "tr", hl: "tr", start: Math.floor(sonT) },
         events: {
           onReady: () => { oyn.setPlaybackRate(durum.ayar.hiz); if (baslangic) { oyn.seekTo(baslangic, true); oyn.playVideo(); } },
-          onStateChange: (e) => { if (e.data === 0) { durum.izlendi[d.id] = true; durum.konum[d.id] = 0; isaretle(); kaydet(); bildir(alist.length ? "Ders bitti. Sıra alıştırmalarda." : "Ders bitti."); $("#ders-alistirmalari")?.scrollIntoView({ behavior: "smooth" }); } },
+          onStateChange: (e) => { if (e.data === 0) bitti(); },
         },
       });
       zamanlayici = setInterval(tik, 250);

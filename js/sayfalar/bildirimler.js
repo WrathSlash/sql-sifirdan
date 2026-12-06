@@ -29,11 +29,11 @@ export function hakkindaSayfasi(main) {
       10 ve 25 dakikalık sayaç, videoda kendiliğinden duran "dur ve dene" soruları ve aralıklı tekrar var.</p>
     <h3>Lisanslar</h3>
     <ul><li>Seslendirme yapay zekâ ile üretildi: Chatterbox (Resemble AI, MIT). Referans ses: Google FLEURS veri seti (CC-BY 4.0).</li>
-      <li>SQL motoru: sql.js (MIT). Videolar Remotion ile üretildi.</li>
+      <li>SQL motoru: sql.js (MIT). Video oynatıcı denetimi: player.js (Bunny'nin derlemesi, yerel kopya). Videolar Remotion ile üretildi.</li>
       <li>Veri: Oracle "HR" örnek şeması (Oracle db-sample-schemas, MIT).</li></ul>
     <h3>Gizlilik</h3>
     <p class="soluk">Hesap yok, çerez yok, istatistik toplanmıyor. İlerlemen, notların ve bildirimlerin yalnız bu tarayıcının yerel deposunda durur.
-      Videolar YouTube'un çerezsiz oynatıcısından (youtube-nocookie.com) gelir. Ders sayfası açılınca oynatıcı YouTube'dan yüklenir, YouTube da bu bağlantıyı görür.</p></div>
+      Videolar Bunny Stream'den (bunny.net) gelir. Ders sayfası açılınca oynatıcı Bunny'nin sunucusundan yüklenir; Bunny bu bağlantıyı görür, reklam ve öneri göstermez.</p></div>
     <div class="kart"><h2>Yedek</h2>
     <p class="soluk">İlerlemen yalnız bu tarayıcıda. Tarayıcı verisini silersen ya da başka cihaza geçersen kaybolur. Ara sıra yedek al.</p>
     <div class="dugmeler"><button class="ana" id="yedek-al">Yedeği indir</button>

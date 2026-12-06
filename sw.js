@@ -1,11 +1,11 @@
 // İnternetsiz çalışma: site kabuğu, veri ve SQL motoru önbellekte (videolar YouTube'dan, internet ister).
 // Ağ önce, olmazsa önbellek: güncelleme yayınlanınca hemen görünür, internet yoksa son sürüm açılır.
 // Yalnız aynı kökenden gelen BAŞARILI (200, tür "basic") yanıtlar önbelleğe girer; hata sayfaları girmez.
-const ONBELLEK = "sql-sifirdan-v2";
+const ONBELLEK = "sql-sifirdan-v3";
 const KABUK = ["./", "index.html", "css/site.css", "js/tema.js", "js/app.js", "js/ortak.js", "js/sql-motor.js",
   "js/sayfalar/ana.js", "js/sayfalar/plan.js", "js/sayfalar/ders.js", "js/sayfalar/alistirma.js", "js/sayfalar/tekrar.js", "js/sayfalar/alan.js",
   "js/sayfalar/sinav.js", "js/sayfalar/sema.js", "js/sayfalar/kopya.js", "js/sayfalar/ara.js", "js/sayfalar/bildirimler.js",
-  "vendor/sql-wasm.js", "vendor/sql-wasm-ikili.js", "kurslar/sql/veri.js", "kurslar/sql/zaman.json", "kurslar/sql/kopya.html",
+  "vendor/sql-wasm.js", "vendor/sql-wasm-ikili.js", "vendor/playerjs.min.js", "kurslar/sql/veri.js", "kurslar/sql/zaman.json", "kurslar/sql/kopya.html",
   "manifest.webmanifest", "ikon.svg"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(ONBELLEK).then((c) => c.addAll(KABUK)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== ONBELLEK).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });
