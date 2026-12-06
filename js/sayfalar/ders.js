@@ -1,7 +1,7 @@
 // Kurs sayfası (tanıtım + müfredat) ve ders oynatıcısı (video solda, müfredat sağda, sekmeler altta).
 // Oynatıcı: Bunny Stream (player.js) önce, YouTube yedek. Döküm, bölümler, "dur ve dene" otomatik durdurma, mini testler,
 // alıştırmalar, zaman damgalı notlar, hata bildir, geri sarma kaydı ("zorlandığın yerler").
-import { Y, K, KB, $, $$, durum, kaydet, kacis, md, dersAdi, sureYaz, zaman, bildir, modalAc, modalKapat, iki, isaretle, dk, sekmeKur, planSirasi, dersNo, bolumler } from "../ortak.js";
+import { Y, K, KB, saatSayi, $, $$, durum, kaydet, kacis, md, dersAdi, sureYaz, zaman, bildir, modalAc, modalKapat, iki, isaretle, dk, sekmeKur, planSirasi, dersNo, bolumler } from "../ortak.js";
 import { alistirmaKart, testKart } from "./alistirma.js";
 import { siradakiDers } from "./ana.js";
 
@@ -58,7 +58,7 @@ export function dersListesi(main) {
         <h1 id="kurs-ad">${kacis(KB.ad)}</h1>
         <p class="ozet">${kacis(KB.ozet)}</p>
         <ul class="kurs-bilgi">
-          <li><b>${n}</b> ders</li><li><b>${saat.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</b> saat video</li>
+          <li><b>${n}</b> ders</li><li><b>${saatSayi(saat * 3600)}</b> saat video</li>
           ${(K.alistirmalar?.length || 0) + ek ? `<li><b>${(K.alistirmalar?.length || 0) + ek}</b> alıştırma</li>` : ""}${K.testler?.length ? `<li><b>${K.testler.length}</b> mini test</li>` : ""}${K.plan ? `<li>${K.plan.length} günlük plan</li>` : ""}
         </ul>
       </div>
@@ -144,7 +144,7 @@ const sekme = (ad, yazi, say, ekSinif = "") => `<button role="tab" id="sk-${ad}"
 
 export async function dersSayfasi(main, no, baslangic) {
   const d = K.dersler.find((x) => x.no === no);
-  if (!d) { main.innerHTML = `<div class="kart" style="margin:30px">Ders bulunamadı. <a href="${Y}">Kurs sayfası</a></div>`; return null; }
+  if (!d) { main.innerHTML = `<div class="kart bos-sayfa"><h1>Ders bulunamadı</h1><p class="soluk">${Number.isInteger(no) ? `Bu kursta ${no} numaralı ders yok.` : "Adreste geçerli bir ders numarası yok."}</p><a class="dugme ana" href="${Y}">Kurs sayfasına dön</a></div>`; return null; }
   durum.sonDers = no; kaydet();
   document.body.classList.add("oynatici-sayfa");
   const Z = (await zaman())[`ders${iki(no)}`] || { cumleler: [], bolumler: [], sure: d.sure || 0 };
@@ -170,7 +170,7 @@ export async function dersSayfasi(main, no, baslangic) {
         <div class="video-araclar">
           <button class="kucuk" data-v="geri" title="10 saniye geri (J)">−10 sn</button>
           <button class="kucuk" data-v="ileri" title="10 saniye ileri (L)">+10 sn</button>
-          <select id="hiz" aria-label="Oynatma hızı">${[1, 1.25, 1.5].map((h) => `<option value="${h}" ${durum.ayar.hiz === h ? "selected" : ""}>${h}×</option>`).join("")}</select>
+          <select id="hiz" aria-label="Oynatma hızı">${[1, 1.25, 1.5].map((h) => `<option value="${h}" ${durum.ayar.hiz === h ? "selected" : ""}>${h.toLocaleString("tr-TR")}×</option>`).join("")}</select>
           <label><input type="checkbox" id="oto-dur" ${durum.ayar.otoDur ? "checked" : ""}> Dur ve dene'de otomatik durdur</label>
           <span style="flex:1"></span>
           <button class="kucuk sade" id="odak-modu" title="Menüyü ve müfredatı gizler (O)">Odak modu</button>

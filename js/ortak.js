@@ -10,6 +10,9 @@ export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const kacis = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 // Ders metinlerindeki `kod` ve **kalın** işaretleri
+// Süre yazımı bütün sitede aynı: bir saatten kısa "40 dakika", uzun "8,3 saat"
+export const saatSayi = (sn) => (Math.round(sn / 360) / 10).toLocaleString("tr-TR");
+export const saatYazi = (sn) => (sn < 3600 ? `${Math.round(sn / 60)} dakika` : `${saatSayi(sn)} saat`);
 export const md = (s) => kacis(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/[*][*]([^*]+)[*][*]/g, "<b>$1</b>");
 export const iki = (n) => String(n).padStart(2, "0");
 export const dersAdi = (no) => (no === 0 ? "Giriş" : "Ders " + iki(no));

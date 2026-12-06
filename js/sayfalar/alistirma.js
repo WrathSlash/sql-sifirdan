@@ -1,6 +1,6 @@
 // Alıştırma ve test kartları (her yerde aynı bileşen) + Alıştırma merkezi (sekmeler: video alıştırmaları, satır sıralama,
 // hatayı bul, final soruları, konu kartları)
-import { Y, K, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorHazir, motor, semaDugmesi, isaretle, sekmeKur, karistir } from "../ortak.js";
+import { Y, K, KB, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorHazir, motor, semaDugmesi, isaretle, sekmeKur, karistir } from "../ortak.js";
 import { siralamaKart, hatabulKart, finalKart, konuKart, ekCozuldu } from "./ek.js";
 
 // a: {id, ders?, soru, ipucu, cevap, sirali, aciklama?}
@@ -58,28 +58,34 @@ export function testKart(kap, t, sayac, sec = {}) {
 }
 
 // ---------- Alıştırma merkezi ----------
+// Tür açıklaması: kursa özel metin katalog.json "alistirma_aciklama"dan, yoksa aşağıdaki genel metin.
 const TURLER = [
   { ad: "video", yazi: "Video alıştırmaları", liste: () => K.alistirmalar, cozuldu: (a) => !!durum.alistirma[a.id], ciz: alistirmaKart,
-    aciklama: "Videolardaki dur ve dene soruları. Sonuçlar gerçek HR verisinden; Oracle'da hata veren yazım burada da hata verir." },
+    aciklama: "Videolardaki dur ve dene soruları." },
   { ad: "siralama", yazi: "Satır sıralama", liste: () => K.parsons || [], cozuldu: (p) => ekCozuldu("parsons", p.id), ciz: siralamaKart,
-    aciklama: "Hocanın sınav cevapları satır satır karıştırıldı. Doğru sıraya dizdikçe kalıp oturur, sonra yazması kolaylaşır." },
+    aciklama: "Doğru cevabın satırları karışık verildi. Doğru sıraya diz." },
   { ad: "hatabul", yazi: "Hatayı bul", liste: () => K.hatabul || [], cozuldu: (h) => ekCozuldu("hatabul", h.id), ciz: hatabulKart,
-    aciklama: "Her sorguda sınavda sık yapılan bir hata var. Bir kısmı Oracle mesajı verir, bir kısmı mesajsız yanlış sonuç (sessiz hata)." },
+    aciklama: "Her soruda sık yapılan bir hata var. Bul ve düzelt." },
   { ad: "final", yazi: "Final soruları", liste: () => K.final || [], cozuldu: (f) => ekCozuldu("final", f.id), ciz: finalKart,
-    aciklama: "Finalin klasik soru tipinde, hocanın yazım tarzında yeni sorular. Yalnız kursta anlatılan konular. Cevaplar gerçek veriyle doğrulandı." },
+    aciklama: "Final sınavının soru tipinde yeni sorular." },
   { ad: "kart", yazi: "Konu kartları", liste: () => K.kartlar || [], cozuldu: (k) => ekCozuldu("kart", k.id), ciz: konuKart,
     aciklama: "Kopya kağıdındaki kurallar soru-cevap kartı olarak. Bilemediklerin Tekrar'a düşer ve aralıklı olarak geri gelir." },
 ];
 
 export function alistirmaSayfasi(main, q) {
-  const ilk = TURLER.find((t) => t.ad === q.get("tur"))?.ad || "video";
+  const turler = TURLER.filter((t) => (t.liste() || []).length);   // kursta sorusu olmayan tür sekme olarak çıkmaz
+  if (!turler.length) {
+    main.innerHTML = `<div class="kart bos-sayfa"><h1>Alıştırma</h1><p class="soluk">Bu kursta henüz alıştırma yok. Dersler eklendikçe burada çıkacak.</p><a class="dugme ana" href="${Y}">Kurs sayfasına dön</a></div>`;
+    return null;
+  }
+  const ilk = turler.find((t) => t.ad === q.get("tur"))?.ad || turler[0].ad;
   main.innerHTML = `
     <div class="sayfa-bas"><h1>Alıştırma</h1>
     <p class="soluk">Yanlış yaptıkların ve cevabına baktıkların Tekrar'a düşer.</p></div>
     <div class="sekmeler alt-sekmeler" role="tablist" aria-label="Alıştırma türleri">
-      ${TURLER.map((t) => `<button role="tab" id="ak-${t.ad}" data-sekme="${t.ad}" aria-controls="ap-${t.ad}" aria-selected="${t.ad === ilk}">${t.yazi}<span class="say">${t.liste().length}</span></button>`).join("")}
+      ${turler.map((t) => `<button role="tab" id="ak-${t.ad}" data-sekme="${t.ad}" aria-controls="ap-${t.ad}" aria-selected="${t.ad === ilk}">${t.yazi}<span class="say">${t.liste().length}</span></button>`).join("")}
     </div>
-    ${TURLER.map((t) => `<div role="tabpanel" id="ap-${t.ad}" aria-labelledby="ak-${t.ad}" hidden></div>`).join("")}`;
+    ${turler.map((t) => `<div role="tabpanel" id="ap-${t.ad}" aria-labelledby="ak-${t.ad}" hidden></div>`).join("")}`;
   const cizildi = new Set();
   sekmeKur($(".alt-sekmeler", main), (ad) => {
     history.replaceState(null, "", `${Y}/alistirma${ad === "video" ? (q.get("ders") ? `?ders=${encodeURIComponent(q.get("ders"))}` : "") : `?tur=${ad}`}`);
@@ -97,7 +103,7 @@ function gezgin(pan, T, dersFiltre) {
     ? [...new Set(tum.map((a) => a.ders))].map((n) => `<option value="${n}">Ders ${iki(n)}, ${kacis(K.dersler.find((d) => d.no === n).baslik)}</option>`).join("")
     : T.ad === "kart" ? [...new Set(tum.map((k) => k.konu))].map((k) => `<option value="${kacis(k)}">${kacis(k)}</option>`).join("") : "";
   const cozulenYazi = () => `${tum.filter(T.cozuldu).length}/${tum.length} ${T.ad === "kart" ? "kart bilindi" : "çözüldü"}`;
-  pan.innerHTML = `<p class="soluk" style="margin-top:0">${T.aciklama}</p>
+  pan.innerHTML = `<p class="soluk" style="margin-top:0">${kacis(KB.alistirma_aciklama?.[T.ad] || T.aciklama)}</p>
     <div class="filtre">
       <select class="g-filtre" aria-label="Filtre">
         <option value="hepsi">Hepsi (${tum.length})</option><option value="cozulmemis">${T.ad === "kart" ? "Henüz bilmediklerim" : "Çözmediklerim"}</option>

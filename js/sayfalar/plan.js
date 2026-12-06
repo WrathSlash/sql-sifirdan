@@ -1,12 +1,12 @@
 // Günlük çalışma planı (PDF'teki planla aynı gün/ders dağılımı). Her gün: dersler, kalan süre, günün tuzağı.
-import { Y, K, durum, kacis, md, iki, planGunu, dersNo, dk } from "../ortak.js";
+import { Y, K, saatSayi, durum, kacis, md, iki, planGunu, dersNo, dk } from "../ortak.js";
 
 export function planSayfasi(main) {
   const bugun = planGunu();
   const toplamDk = K.dersler.reduce((t, d) => t + dk(d.sure), 0);
   main.innerHTML = `
     <div class="sayfa-bas"><h1>${K.plan.length} günlük plan</h1>
-      <p class="soluk">${K.dersler.length} ders, yaklaşık ${(Math.round(toplamDk / 6) / 10).toLocaleString("tr-TR")} saat video. Dur ve dene sorularıyla birlikte günde 2 ile 3 saat sürer.
+      <p class="soluk">${K.dersler.length} ders, yaklaşık ${saatSayi(toplamDk * 60)} saat video. Dur ve dene sorularıyla birlikte günde 2 ile 3 saat sürer.
       Gün, takvime göre değil bitirdiğin derslere göre ilerler: bir günün bütün dersleri bitince sıradaki güne geçersin.</p></div>
     ${K.plan.map((g, i) => {
       const dersler = g.dersler.map(dersNo), biten = dersler.filter((d) => durum.izlendi[d.id]).length;

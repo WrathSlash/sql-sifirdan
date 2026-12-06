@@ -95,6 +95,25 @@ header { position: sticky; top: 0; z-index: 20; background: var(--zemin); box-sh
 .acilir-panel .dugmeler { margin-top: 12px; }
 .odak p.soluk { margin: 0 4px; }
 .kurs-menu { list-style: none; margin: 0; padding: 0; }
+.pratik-panel { min-width: 360px; max-width: min(960px, calc(100vw - 28px)); }
+.pratik-izgara { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 18px; }
+.pratik-panel.cok { width: min(940px, calc(100vw - 340px)); }
+.pratik-panel.cok .pratik-kurs + .pratik-kurs { border-left: 1px solid var(--kenar); padding-left: 14px; }
+.pk-ad { margin: 0 4px 6px; font-size: 13.5px; font-weight: 700; color: var(--soluk); }
+.pk-ad a { color: inherit; text-decoration: none; }
+.pk-ad a:hover { color: var(--yazi); text-decoration: underline; }
+.pratik-menu, .pratik-alt { list-style: none; margin: 0; padding: 0; }
+.pratik-menu > li > a { display: grid; gap: 1px; padding: 8px 12px; border-radius: 9px; text-decoration: none; color: var(--yazi); }
+.pratik-menu > li > a:hover, .pratik-alt a:hover { background: var(--kart2); }
+.pm-ad { font-weight: 700; }
+.pm-alt { font-size: 13.5px; color: var(--soluk); }
+.pratik-alt { margin: 0 0 4px 12px; padding-left: 8px; border-left: 2px solid var(--kenar); }
+.pratik-alt a { display: flex; justify-content: space-between; gap: 12px; padding: 5px 10px; border-radius: 7px; font-size: 14.5px; color: var(--yazi); text-decoration: none; }
+.pratik-alt .say { color: var(--soluk); font-variant-numeric: tabular-nums; }
+.mobil-panel { max-height: calc(100dvh - 60px); overflow-y: auto; overscroll-behavior: contain; }
+.mobil-panel .pratik-menu a, .mobil-panel .pratik-alt a { border-bottom: 0; }
+.mobil-panel .pratik-alt a { display: flex; font-weight: 500; }
+.mobil-panel .pk-ad a { padding: 0; border-bottom: 0; display: inline; }
 .kurs-menu a { display: grid; gap: 2px; padding: 10px 12px; border-radius: 9px; text-decoration: none; color: var(--yazi); }
 .kurs-menu a:hover { background: var(--kart2); }
 .km-ad { font-weight: 700; }
@@ -501,7 +520,7 @@ footer a:hover { color: var(--yazi); text-decoration: underline; }
 @media (max-width: 760px) {
   .ust { height: 60px; padding: 0 10px; gap: 6px; }
   .mobil-menu { display: inline-flex; }
-  #kurslar-acilir { display: none; }
+  #kurslar-acilir, #pratik-acilir { display: none; }
   .logo-ad { font-size: 19px; }
   .arama-kap { height: 40px; padding: 0 12px; }
   .arama input { font-size: 16px; }

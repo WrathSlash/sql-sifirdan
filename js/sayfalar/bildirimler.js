@@ -1,5 +1,5 @@
 // Hata bildirimleri (kurs başına, bu tarayıcıda toplanır; kopyalayıp gönderilebilir) + Hakkında, yedek, taşıma
-import { SITE, KATALOG, KB, Y, $, durum, kaydet, kacis, iki, sureYaz, bildir, yedekMetni, yedektenYukle, gunAnahtar, tasimaKodu, tasimaCoz, birlestir, kursAc, durumAnahtari } from "../ortak.js";
+import { SITE, KATALOG, saatYazi, KB, Y, $, durum, kaydet, kacis, iki, sureYaz, bildir, yedekMetni, yedektenYukle, gunAnahtar, tasimaKodu, tasimaCoz, birlestir, kursAc, durumAnahtari } from "../ortak.js";
 
 const DEPO = "https://github.com/WrathSlash/sql-sifirdan";
 
@@ -19,7 +19,7 @@ export function bildirimSayfasi(main) {
 }
 
 export function hakkindaSayfasi(main) {
-  const sayi = (k) => [`${k.sayilar.ders} ders`, `${Math.round(k.sayilar.saniye / 360) / 10} saat video`, k.sayilar.alistirma && `${k.sayilar.alistirma} alıştırma`, k.sayilar.test && `${k.sayilar.test} mini test`].filter(Boolean).join(", ");
+  const sayi = (k) => [`${k.sayilar.ders} ders`, `${saatYazi(k.sayilar.saniye)} video`, k.sayilar.alistirma && `${k.sayilar.alistirma} alıştırma`, k.sayilar.test && `${k.sayilar.test} mini test`].filter(Boolean).join(", ");
   main.innerHTML = `<div class="izgara iki">
     <div class="kart"><h1>Hakkında</h1>
     <p>${kacis(SITE.ad)}, Türkçe video kurslardan oluşan bir çalışma sitesi. Hesap açmadan kullanılır.</p>

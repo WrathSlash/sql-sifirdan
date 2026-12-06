@@ -1,6 +1,6 @@
 // Site düzeyi sayfalar: ana sayfa (kaldığın yer + kurslar) ve Öğrenim içeriğim (bütün kursların ilerlemesi).
 // Kurs kartları katalogdan çizilir; başlanmış kursların verisi "sıradaki ders" için yüklenir (kurs açılmaz).
-import { SITE, KATALOG, kacis, iki, dk, sureYaz, durumOku, kursVeriYukle, siradakiDersi } from "../ortak.js";
+import { SITE, KATALOG, saatYazi, kacis, iki, dk, sureYaz, durumOku, kursVeriYukle, siradakiDersi } from "../ortak.js";
 
 const SQL_RENK = { SELECT: "select", FROM: "from", WHERE: "where", JOIN: "join", ON: "join", "GROUP BY": "group", HAVING: "group", "ORDER BY": "order" };
 const kapak = (k) => `<div class="kapak" aria-hidden="true"><pre>${(k.kapak || []).map((s) => {
@@ -8,7 +8,6 @@ const kapak = (k) => `<div class="kapak" aria-hidden="true"><pre>${(k.kapak || [
   return m ? `<span class="k-${SQL_RENK[m]}">${kacis(m)}</span>${kacis(s.slice(m.length))}` : kacis(s);
 }).join("\n")}</pre></div>`;
 
-const saatYaz = (sn) => { const d = Math.round(sn / 60); return d < 60 ? `${d} dakika` : `${Math.floor(d / 60)} saat ${d % 60 ? `${d % 60} dakika` : ""}`.trim(); };
 const sonCalisma = (d) => Object.keys(d.gunler || {}).sort().at(-1);
 const tarihYaz = (g) => new Date(g + "T12:00:00").toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
 
@@ -52,7 +51,7 @@ function kursKarti(x) {
       <h3><a href="#/${x.k.id}">${kacis(x.k.ad)}</a></h3>
       <p class="kk-alt">${kacis(x.k.alt)}</p>
       <p class="kk-ozet">${kacis(x.k.ozet)}</p>
-      <ul class="kk-bilgi"><li>${s.ders} ders</li><li>${saatYaz(s.saniye)} video</li>${s.alistirma ? `<li>${s.alistirma} alıştırma</li>` : ""}${s.gun ? `<li>${s.gun} günlük plan</li>` : ""}</ul>
+      <ul class="kk-bilgi"><li>${s.ders} ders</li><li>${saatYazi(s.saniye)} video</li>${s.alistirma ? `<li>${s.alistirma} alıştırma</li>` : ""}${s.gun ? `<li>${s.gun} günlük plan</li>` : ""}</ul>
       ${x.basladi ? `${cubuk(x.oran, x.k.ad)}<p class="kk-ilerleme">%${x.oran} tamamlandı</p>` : ""}
       <a class="dugme ${x.basladi ? "" : "ana"}" href="${x.basladi ? devamLinki(x) : `#/${x.k.id}`}">${x.basladi ? "Devam et" : "Kursa göz at"}</a>
     </div></article>`;

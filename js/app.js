@@ -78,7 +78,7 @@ async function yonlendir() {
       await kursAc(p[0]);
       const s = SEKMELER.find((x) => x.yol === (p[1] || ""));
       if (!p[1]) { aktif = ""; ad = "Genel bakış"; temizle = dersListesi(main); }
-      else if (p[1] === "ders" && p[2] !== undefined) { ad = `Ders ${iki(+p[2] || 0)}`; temizle = await dersSayfasi(main, +p[2], +(q.get("t") || 0) || 0); }
+      else if (p[1] === "ders" && p[2] !== undefined) { const d = K.dersler.find((x) => x.no === +p[2]); ad = d ? `${d.baslik}, Ders ${iki(d.no)}` : "Ders"; temizle = await dersSayfasi(main, +p[2], +(q.get("t") || 0) || 0); }
       else if (KURS_SAYFALARI[p[1]] && (!s || sekmeVar(s))) { aktif = s ? s.yol : null; ad = KURS_SAYFALARI[p[1]][0]; temizle = await KURS_SAYFALARI[p[1]][1](main, q); }
       else temizle = bulunamadi(main);
     }
@@ -88,7 +88,7 @@ async function yonlendir() {
     $("#yeniden").onclick = yonlendir;
   }
   const kursta = !!KB && p[0] === KB.id;
-  document.title = [ad, kursta ? KB.ad : "", SITE.ad].filter(Boolean).join(", ");
+  document.title = kursta ? (aktif === "" ? `${KB.ad} | ${SITE.ad}` : `${ad} | ${KB.ad}`) : ad ? `${ad} | ${SITE.ad}` : SITE.ad;
   kursCubugu(kursta, aktif);
   $$("[data-site]").forEach((a) => { const on = a.dataset.site === (p[0] || ""); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   if (!(p[1] === "ders" && q.get("t"))) window.scrollTo(0, 0);
@@ -138,6 +138,30 @@ function acilirlariKapat(odakla) {
 document.addEventListener("click", (e) => { if (!acilirlar.some(([b, p]) => b.contains(e.target) || p.contains(e.target))) acilirlariKapat(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && acilirlar.some(([, p]) => !p.hidden)) acilirlariKapat(true); });
 
+// ---------- Pratik menüsü: her kursun pratik araçları (katalogdan; kurs verisi yüklenmeden çizilir) ----------
+// Alıştırma türleri sayısı 0 değilse girer; kursa özel araçlar (SQL Alanı, ileride kod ya da lab alanı) katalog.json "pratik"ten gelir.
+const ALISTIRMA_TURLERI = [["video", "Video alıştırmaları"], ["siralama", "Satır sıralama"], ["hatabul", "Hatayı bul"], ["final", "Final soruları"], ["kart", "Konu kartları"]];
+const bekleyen = (id) => Object.values(durumOku(id).defter || {}).filter((o) => o.sonraki <= Date.now()).length;
+function pratikAraclari(k) {
+  const t = k.sayilar.tur || {}, turler = ALISTIRMA_TURLERI.filter(([a]) => t[a]);
+  const toplam = turler.reduce((s, [a]) => s + t[a], 0), b = bekleyen(k.id);
+  const l = [];
+  if (toplam) l.push({ yol: "alistirma", ad: "Alıştırmalar", aciklama: `${toplam} soru ve kart`, alt: turler.map(([a, ad]) => ({ href: `#/${k.id}/alistirma?tur=${a}`, ad, n: t[a] })) });
+  l.push({ yol: "tekrar", ad: "Tekrar", aciklama: b ? `Bugün ${b} soru seni bekliyor` : "Yanlış yaptıkların aralıklarla geri gelir", rozet: b });
+  if (k.ozellik?.sinav) l.push({ yol: "sinav", ad: "Deneme sınavı", aciklama: "Süreli, 100 puan üzerinden" });
+  for (const x of k.pratik || []) l.push(x);
+  if (k.ozellik?.kopya) l.push({ yol: "kopya", ad: "Kopya kağıdı", aciklama: "Sınavdan önce tek sayfalık özet" });
+  return l;
+}
+function pratikHtml() {
+  return `<div class="pratik-izgara">${KATALOG.map((k) => `<section class="pratik-kurs" aria-label="${kacis(k.ad)} pratikleri">
+    <p class="pk-ad"><a href="#/${k.id}">${kacis(k.ad)}</a></p>
+    <ul class="pratik-menu">${pratikAraclari(k).map((x) => `<li><a href="#/${k.id}/${x.yol}"><span class="pm-ad">${kacis(x.ad)}${x.rozet ? ` <span class="rozet">${x.rozet}</span>` : ""}</span><span class="pm-alt">${kacis(x.aciklama)}</span></a>
+      ${x.alt ? `<ul class="pratik-alt">${x.alt.map((a) => `<li><a href="${a.href}">${kacis(a.ad)}<span class="say">${a.n}</span></a></li>`).join("")}</ul>` : ""}</li>`).join("")}</ul>
+  </section>`).join("")}</div>`;
+}
+acilirKur($("#pratik-btn"), $("#pratik-panel"), (panel) => { panel.classList.toggle("cok", KATALOG.length > 1); panel.innerHTML = `<p class="acilir-baslik">Pratik</p>${pratikHtml()}`; });
+
 const kursIlerleme = (k) => Math.round(100 * Object.keys(durumOku(k.id).izlendi).length / (k.sayilar.ders || 1));
 acilirKur($("#kurslar-btn"), $("#kurslar-panel"), (panel) => {
   panel.innerHTML = `<p class="acilir-baslik">Kurslar</p><ul class="kurs-menu">${KATALOG.map((k) => { const o = kursIlerleme(k); return `<li><a href="#/${k.id}">
@@ -147,9 +171,10 @@ acilirKur($("#kurslar-btn"), $("#kurslar-panel"), (panel) => {
 acilirKur($("#odak-ac"), $("#odak"));
 acilirKur($("#menu-btn"), $("#mobil-panel"), (panel) => {
   panel.innerHTML = `<nav aria-label="Menü"><p class="acilir-baslik">Kurslar</p><ul>${KATALOG.map((k) => `<li><a href="#/${k.id}">${kacis(k.ad)}</a></li>`).join("")}</ul>
+    <p class="acilir-baslik ayrac">Pratik</p>${pratikHtml()}
     <ul class="ayrac"><li><a href="#/ogrenim">Öğrenim içeriğim</a></li><li><a href="#/bildirimler">Hata bildirimlerin</a></li><li><a href="#/hakkinda">Hakkında ve yedek</a></li></ul></nav>`;
 });
-for (const id of ["#mobil-panel", "#kurslar-panel"]) $(id).addEventListener("click", (e) => { if (e.target.closest("a")) acilirlariKapat(); });
+for (const id of ["#mobil-panel", "#kurslar-panel", "#pratik-panel"]) $(id).addEventListener("click", (e) => { if (e.target.closest("a")) acilirlariKapat(); });
 
 // ---------- odak sayacı (25 dk çalış / 5 dk mola; "10 dakika" kısa blok) ----------
 // alert() yok: sayfayı kilitlemeden üstte şerit + sekme başlığı.
