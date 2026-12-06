@@ -84,12 +84,14 @@ export function mskKlasik({ soru, yazi, cevap, kul, ref, k, sutunlar }) {
     if (farkli.length) ekle(Math.min(0.2, 0.1 * farkli.length), `Sütun başlığı istenen gibi değil: ${farkli.join(", ")}.`);
   }
   // 3) Yol: soruda söylenen yöntem
-  const s = String(soru).toLocaleLowerCase("tr");
+  // toLocaleLowerCase("tr") "JOIN"i "joın" yapardı (eşleşmiyordu), bu yüzden düz metinde /i ile aranır.
+  // "virgül" tek başına yetmez ("virgülden sonra iki basamak" yuvarlamadır); yöntem "virgüllü yazım" diye söylenir.
+  const s = String(soru);
   const TU = tablolar(U.kalan), TR = tablolar(R.kalan);
   const altSorgu = (x) => (tirnaksiz(x).match(/\bselect\b/gi) || []).length > 1;
-  if (/join\s+ile/.test(s) && !TU.join) ekle(0.25, "Soruda JOIN ile istendi, JOIN kullanmadın.");
-  else if (/(where\s+ile|virgül)/.test(s) && TU.join) ekle(0.25, "Soruda WHERE ile (virgüllü yazım) istendi, sen JOIN yazdın.");
-  else if (/alt\s*sorgu/.test(s) && !altSorgu(yazi)) ekle(0.25, "Soruda alt sorgu istendi, alt sorgu yok.");
+  if (/join\s+ile/i.test(s) && !TU.join) ekle(0.25, "Soruda JOIN ile istendi, JOIN kullanmadın.");
+  else if (/(where\s+ile|virgüllü)/i.test(s) && TU.join) ekle(0.25, "Soruda WHERE ile (virgüllü yazım) istendi, sen JOIN yazdın.");
+  else if (/alt\s*sorgu/i.test(s) && !altSorgu(yazi)) ekle(0.25, "Soruda alt sorgu istendi, alt sorgu yok.");
   else if (TR.liste.length > 1 && TU.liste.length > 1 && TR.join !== TU.join) ekle(0.1, TR.join ? "Örnek cevap JOIN'li, sen virgüllü yazdın." : "Örnek cevap virgüllü, sen JOIN yazdın.");
   // 4) Lakaplar (birden çok tablo varken)
   if (TU.liste.length > 1) {

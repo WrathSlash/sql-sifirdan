@@ -47,7 +47,10 @@ export const SEVIYELER = {
 const klasikSeviye = (o, p) => (o.altSorgu || o.having || o.tablo >= 3 || p > 6 ? "zor" : o.tablo >= 2 || o.grup || o.toplama || p > 3 ? "orta" : "kolay");
 
 // Video bağlamı olmadan anlaşılmayan alıştırmalar (ör. "tabloyu aç, kaç satır var?", "hocanın sorusunu bir adım ileri götür")
-const SINAVA_UYMAZ = new Set(["SQL00-a13", "SQL00-a14", "SQL01-a17", "SQL02-a17", "SQL02-a18", "SQL35-a12", "SQL38-a13"]);
+// Hocanın kodu soru metniyle uyuşmuyor (not25 sayı istiyor, kod kişileri tek tek listeliyor; SQL43-a2 en düşüklerin ortalamasını istiyor,
+// kod her iş türünün ortalamasını veriyor). Derste anlatılıyor, ama deneme sınavında soru ile cevap çelişir.
+const SINAVDAN_CIKAR = new Set(["sinav:not25", "alistirma:SQL43-a2"]);
+const SINAVA_UYMAZ =new Set(["SQL00-a13", "SQL00-a14", "SQL01-a17", "SQL02-a17", "SQL02-a18", "SQL35-a12", "SQL38-a13"]);
 // "Ek soru 2:", "**Dene 3 (zor):**", "**Soru 3:**" gibi video içi etiketleri sınav kâğıdından at
 export const soruTemizle = (s) => String(s).replace(/^\s*(\*\*)?\d+\.\1\s+/, "").replace(/^\s*(\*\*)?(Ek soru[^:*]{0,20}|Dene \d[^:*]{0,12}|(?:Vize )?Soru \d+[^:*]{0,25}|Toplama notları \d+|Geçen dersten hatırla|Hatırla[^:*]{0,30})\s*:\s*\1\s*/i, "").trim()
   .replace(/^([*`\s]*)(\p{Ll})/u, (_, on, h) => on + h.toLocaleUpperCase("tr"));   // kâğıtta cümle büyük harfle başlasın
@@ -57,13 +60,15 @@ export function havuzKur(K) {
   const planGunu = {};
   (K.plan || []).forEach((g, i) => g.dersler.forEach((d) => { planGunu[d] = i + 1; }));
   const gorulen = new Set();
+  const yazim = K.sinavYazim || {};   // sınav kâğıdındaki yazım (hocanın kalıbı); yoksa dersteki metin
   const klasik = [];
   const ekle = (kaynak, x, ekstra = {}) => {
     const n = normal(x.soru);
     if (gorulen.has(n)) return;
     gorulen.add(n);
+    if (SINAVDAN_CIKAR.has(`${kaynak}:${x.id}`)) return;   // metni "görüldü" sayılır: aynı soru başka kaynaktan da gelmesin
     const puan = sqlZorluk(x.cevap);
-    klasik.push({ kaynak, id: x.id, ders: x.ders, soru: soruTemizle(x.soru), cevap: x.cevap, sirali: !!x.sirali, ipucu: x.ipucu, puan, seviye: klasikSeviye(sqlOzellik(x.cevap), puan), hoca: kaynak === "sinav", ...ekstra });
+    klasik.push({ kaynak, id: x.id, ders: x.ders, soru: yazim[`${kaynak}:${x.id}`] || soruTemizle(x.soru), cevap: x.cevap, sirali: !!x.sirali, ipucu: x.ipucu, puan, seviye: klasikSeviye(sqlOzellik(x.cevap), puan), hoca: kaynak === "sinav", ...ekstra });
   };
   // Önce hocanın soruları (aynı soru alıştırmada da varsa hocanınki kalsın)
   (K.sinav || []).forEach((x) => ekle("sinav", x));
@@ -79,7 +84,7 @@ export function havuzKur(K) {
     const gun = planGunu[t.ders] || 7;
     const seviye = gun <= 2 ? "kolay" : gun <= 4 ? "orta" : "zor";
     // Listeden gelen soruların bazısında soru cümlesi yok ("**10.** `FROM … ON …`"): kâğıtta neyin sorulduğu belli olsun
-    let soru = soruTemizle(t.soru);
+    let soru = yazim[`test:${t.id}`] || soruTemizle(t.soru);
     if (!/[?:]/.test(soru)) soru += t.secenekler.some((x) => /^Çalışır/.test(x)) ? " Bu yazım çalışır mı?" : " Hangisi doğru?";
     return { ...t, soru, gun, seviye, msk: gun >= 5 };
   });

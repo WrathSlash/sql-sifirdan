@@ -2,7 +2,7 @@
 // önbelleğe girer (kurs sayısı arttıkça ilk ziyaret ağırlaşmasın). Videolar Bunny Stream/YouTube'dan gelir, internet ister.
 // Ağ önce, olmazsa önbellek: güncelleme yayınlanınca hemen görünür, internet yoksa son sürüm açılır.
 // Yalnız aynı kökenden gelen BAŞARILI (200, tür "basic") yanıtlar önbelleğe girer; hata sayfaları girmez.
-const ONBELLEK = "sifirdan-v8";
+const ONBELLEK = "sifirdan-v9";
 const KABUK = ["./", "index.html", "css/site.css", "js/tema.js", "js/app.js", "js/ortak.js", "js/sinav-havuz.js", "js/msk.js",
   "js/sayfalar/ana.js", "js/sayfalar/plan.js", "js/sayfalar/ders.js", "js/sayfalar/alistirma.js", "js/sayfalar/tekrar.js", "js/sayfalar/alan.js",
   "js/sayfalar/sinav.js", "js/sayfalar/sema.js", "js/sayfalar/kopya.js", "js/sayfalar/ara.js", "js/sayfalar/bildirimler.js", "js/sayfalar/ek.js", "js/sayfalar/site.js",
