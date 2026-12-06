@@ -7,12 +7,15 @@ export function bildirimSayfasi(main) {
   const l = durum.bildirimler;
   const metin = () => l.map((b) => `${KB.ad}, Ders ${iki(b.ders)}, ${sureYaz(b.t)}: ${b.yazi}`).join("\n");
   main.innerHTML = `<h1>Hata bildirimlerin</h1><p class="kucuk-yazi">${kacis(KB.ad)}</p>
-    <p class="soluk">Ders sayfasındaki "Hata bildir" ile kaydettiklerin. Yalnız bu tarayıcıda durur: kopyalayıp kursu hazırlayana gönder
-      ya da GitHub hesabın varsa oradan bildir. GitHub'daki bildirim herkese açıktır, kişisel bilgi yazma.</p>
+    <p class="soluk">Ders sayfasındaki "Hata bildir" ile kaydettiklerin. Yalnız bu tarayıcıda durur, kendiliğinden kimseye gitmez. Paylaş ya da WhatsApp ile kursu
+      hazırlayana gönder, GitHub hesabın varsa oradan da bildirebilirsin. GitHub'daki bildirim herkese açıktır, kişisel bilgi yazma.</p>
     ${l.length ? `<div class="kart"><ul>${l.map((b, i) => `<li><a href="${Y}/ders/${b.ders}?t=${b.t}">Ders ${iki(b.ders)}, ${sureYaz(b.t)}</a> ${kacis(b.yazi)} <button class="kucuk sil" data-i="${i}" aria-label="Sil">✕</button></li>`).join("")}</ul>
-      <div class="dugmeler"><button class="ana" id="kopyala">Hepsini kopyala</button>
+      <div class="dugmeler">${navigator.share ? '<button class="ana" id="paylas">Paylaş</button>' : ""}<button class="${navigator.share ? "" : "ana"}" id="kopyala">Hepsini kopyala</button>
+        <a class="dugme" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`${KB.ad} hata bildirimlerim:
+${metin()}`)}">WhatsApp ile gönder</a>
         <a class="dugme" target="_blank" rel="noopener" href="${DEPO}/issues/new?title=${encodeURIComponent(`${KB.ad} hata bildirimi`)}&body=${encodeURIComponent(metin())}">GitHub'da bildir</a></div></div>`
       : `<div class="kart">Henüz bildirimin yok. Bir videoda yanlış telaffuz, garip ses ya da hatalı bir sonuç görürsen ders sayfasındaki <b>Hata bildir</b> düğmesine bas.</div>`}`;
+  $("#paylas") && ($("#paylas").onclick = () => navigator.share({ title: `${KB.ad} hata bildirimlerim`, text: metin() }).catch(() => {}));
   $("#kopyala") && ($("#kopyala").onclick = async () => { try { await navigator.clipboard.writeText(metin()); bildir("Kopyalandı."); } catch (_) { bildir("Kopyalanamadı; metni elle seç."); } });
   main.querySelectorAll(".sil").forEach((b) => b.onclick = () => { l.splice(+b.dataset.i, 1); kaydet(); bildirimSayfasi(main); });
   return null;

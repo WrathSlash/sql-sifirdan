@@ -148,7 +148,7 @@ function pratikAraclari(k) {
   const l = [];
   if (toplam) l.push({ yol: "alistirma", ad: "Alıştırmalar", aciklama: `${toplam} soru ve kart`, alt: turler.map(([a, ad]) => ({ href: `#/${k.id}/alistirma?tur=${a}`, ad, n: t[a] })) });
   l.push({ yol: "tekrar", ad: "Tekrar", aciklama: b ? `Bugün ${b} soru seni bekliyor` : "Yanlış yaptıkların aralıklarla geri gelir", rozet: b });
-  if (k.ozellik?.sinav) l.push({ yol: "sinav", ad: "Deneme sınavı", aciklama: "Süreli, 100 puan üzerinden" });
+  if (k.ozellik?.sinav) l.push({ yol: "sinav", ad: "Deneme sınavı", aciklama: "Kendin kur: Kolay, Orta, Zor ya da MŞK" });
   for (const x of k.pratik || []) l.push(x);
   if (k.ozellik?.kopya) l.push({ yol: "kopya", ad: "Kopya kağıdı", aciklama: "Sınavdan önce tek sayfalık özet" });
   return l;

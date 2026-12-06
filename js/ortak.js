@@ -23,7 +23,7 @@ export const sadelestir = (s) => String(s).toLocaleLowerCase("tr").replace(/[ı�
 // ---------- kalıcı durum (yalnız bu tarayıcıda; hesap gerekmez) ----------
 // Her kursun ilerlemesi ayrı anahtarda: dersSitesi:<kurs>:v1 (SQL'in eski anahtarı aynen kaldı, eski ilerleme kaybolmaz)
 export const durumAnahtari = (id) => `dersSitesi:${id}:v1`;
-const bosDurum = () => ({ izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, notlar: {}, geriSar: {}, ek: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } });
+const bosDurum = () => ({ izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], kagitlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, notlar: {}, geriSar: {}, ek: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } });
 export function durumOku(id) {
   const d = bosDurum();
   try { const k = JSON.parse(localStorage.getItem(durumAnahtari(id)) || "{}"); for (const a of Object.keys(d)) if (k[a] !== undefined) d[a] = typeof d[a] === "object" && d[a] !== null && !Array.isArray(d[a]) ? { ...d[a], ...k[a] } : k[a]; } catch (_) {}
@@ -132,6 +132,7 @@ export function birlestir(g) {
   const tekil = (a, b) => { const s = new Set(a.map((x) => x?.tarih)); return [...a, ...b.filter((x) => x && !s.has(x.tarih))]; };
   durum.sinavlar = tekil(durum.sinavlar, g.sinavlar || []).sort((x, y) => x.tarih - y.tarih);
   durum.bildirimler = tekil(durum.bildirimler, g.bildirimler || []);
+  durum.kagitlar = tekil(durum.kagitlar || [], g.kagitlar || []);
   for (const [k, v] of Object.entries(g.notlar || {})) if (Array.isArray(v)) durum.notlar[k] = tekil(durum.notlar[k] || [], v);
   for (const [k, v] of Object.entries(g.geriSar || {})) { const h = (durum.geriSar[k] ||= {}); for (const [i, n] of Object.entries(v || {})) if (typeof n === "number") h[i] = Math.max(h[i] || 0, n); }
   if (durum.sonDers === null && typeof g.sonDers === "number") durum.sonDers = g.sonDers;
