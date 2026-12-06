@@ -13,7 +13,7 @@ export const sadelestir = (s) => String(s).toLocaleLowerCase("tr").replace(/[ı�
 
 // ---------- kalıcı durum (yalnız bu tarayıcıda; hesap gerekmez) ----------
 const ANAHTAR = "dersSitesi:sql:v1";
-export const durum = { izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } };
+export const durum = { izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, notlar: {}, geriSar: {}, ek: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } };
 try { const k = JSON.parse(localStorage.getItem(ANAHTAR) || "{}"); for (const a of Object.keys(durum)) if (k[a] !== undefined) durum[a] = typeof durum[a] === "object" && !Array.isArray(durum[a]) ? { ...durum[a], ...k[a] } : k[a]; } catch (_) {}
 export const kaydet = () => { try { localStorage.setItem(ANAHTAR, JSON.stringify(durum)); } catch (_) {} document.dispatchEvent(new Event("durum")); };
 
@@ -39,7 +39,8 @@ export function planGunu() {
 
 // ---------- yedek (ilerleme yalnız bu tarayıcıda; başka cihaza taşımak için dosya) ----------
 export function yedekMetni() { return JSON.stringify({ tur: "sql-sifirdan-yedek", surum: 1, tarih: new Date().toISOString(), durum }, null, 1); }
-export function yedektenYukle(metin) {
+// Yedeği doğrular ve durum alanlarını döndürür (uygulamaz): tür, alan tipleri; bilinmeyen alanlar atılır
+export function yedekDogrula(metin) {
   if (metin.length > 2_000_000) throw new Error("Dosya çok büyük.");
   const v = JSON.parse(metin);
   if (!v || v.tur !== "sql-sifirdan-yedek" || typeof v.durum !== "object" || Array.isArray(v.durum)) throw new Error("Bu bir SQL Sıfırdan yedeği değil.");
@@ -52,7 +53,40 @@ export function yedektenYukle(metin) {
     if (tur !== bekle && !(a === "sonDers" && tur === "null")) throw new Error(`Yedekte "${a}" alanı bozuk.`);
     yeni[a] = gelen;
   }
-  Object.assign(durum, yeni); kaydet();
+  return yeni;
+}
+export function yedektenYukle(metin) { Object.assign(durum, yedekDogrula(metin)); kaydet(); }
+// Gelen ilerlemeyi bu cihazdakiyle birleştirir: bitenler birleşir, konum en ileri olan, listeler tarihle tekilleşir; ayarlar burada kalır
+export function birlestir(g) {
+  for (const a of ["izlendi", "alistirma", "testler", "ek", "gunler"]) durum[a] = { ...(g[a] || {}), ...durum[a] };
+  for (const [k, v] of Object.entries(g.konum || {})) if (typeof v === "number" && v > (durum.konum[k] || 0)) durum.konum[k] = v;
+  for (const [k, v] of Object.entries(g.defter || {})) if (!durum.defter[k] && v && typeof v === "object") durum.defter[k] = v;
+  const tekil = (a, b) => { const s = new Set(a.map((x) => x?.tarih)); return [...a, ...b.filter((x) => x && !s.has(x.tarih))]; };
+  durum.sinavlar = tekil(durum.sinavlar, g.sinavlar || []).sort((x, y) => x.tarih - y.tarih);
+  durum.bildirimler = tekil(durum.bildirimler, g.bildirimler || []);
+  for (const [k, v] of Object.entries(g.notlar || {})) if (Array.isArray(v)) durum.notlar[k] = tekil(durum.notlar[k] || [], v);
+  for (const [k, v] of Object.entries(g.geriSar || {})) { const h = (durum.geriSar[k] ||= {}); for (const [i, n] of Object.entries(v || {})) if (typeof n === "number") h[i] = Math.max(h[i] || 0, n); }
+  if (durum.sonDers === null && typeof g.sonDers === "number") durum.sonDers = g.sonDers;
+  if (!durum.ayar.sinavTarihi && g.ayar?.sinavTarihi && /^\d{4}-\d{2}-\d{2}$/.test(g.ayar.sinavTarihi)) durum.ayar.sinavTarihi = g.ayar.sinavTarihi;
+  kaydet();
+}
+// Taşıma kodu: yedek JSON → deflate-raw (destek yoksa sıkıştırmasız) → base64url. "z" / "j" öneki biçimi söyler.
+const b64u = (bayt) => { let s = ""; for (let i = 0; i < bayt.length; i += 0x8000) s += String.fromCharCode(...bayt.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const b64uCoz = (s) => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+const akis = async (bayt, akim) => new Uint8Array(await new Response(new Blob([bayt]).stream().pipeThrough(akim)).arrayBuffer());
+export async function tasimaKodu() {
+  const bayt = new TextEncoder().encode(JSON.stringify({ tur: "sql-sifirdan-yedek", surum: 1, tarih: new Date().toISOString(), durum }));
+  if (typeof CompressionStream === "function") { try { return "z" + b64u(await akis(bayt, new CompressionStream("deflate-raw"))); } catch (_) {} }
+  return "j" + b64u(bayt);
+}
+export async function tasimaCoz(kod) {
+  if (!/^[zj][A-Za-z0-9_-]+$/.test(kod) || kod.length > 3_000_000) throw new Error("Kod bozuk ya da eksik kopyalanmış.");
+  let bayt = b64uCoz(kod.slice(1));
+  if (kod[0] === "z") {
+    if (typeof DecompressionStream !== "function") throw new Error("Bu tarayıcı sıkıştırılmış kodu açamıyor. Tarayıcını güncelle ya da yedek dosyasıyla taşı.");
+    bayt = await akis(bayt, new DecompressionStream("deflate-raw"));
+  }
+  return yedekDogrula(new TextDecoder().decode(bayt));
 }
 
 // ---------- SQL motoru (sql.js + Oracle taklidi; videolardaki gerçek HR verisi) ----------
@@ -108,7 +142,9 @@ export function tekrarCevabi(k, dogru) {
   kaydet();
 }
 export const vadesiGelen = () => Object.entries(durum.defter).filter(([, o]) => o.sonraki <= Date.now()).map(([k]) => k);
-export const defterOge = (k) => { const [tur, id] = k.split(":"); const liste = tur === "test" ? K.testler : tur === "sinav" ? K.sinav : K.alistirmalar; return { tur, id, o: liste.find((x) => x.id === id) }; };
+// tür → liste: test, sinav (hocanın sınav soruları), final (klasik final soruları), hatabul, parsons (satır sıralama), kart (konu kartı), alistirma
+const DEFTER_LISTE = { test: "testler", sinav: "sinav", final: "final", hatabul: "hatabul", parsons: "parsons", kart: "kartlar" };
+export const defterOge = (k) => { const [tur, id] = k.split(":"); const liste = K[DEFTER_LISTE[tur] || "alistirmalar"] || []; return { tur, id, o: liste.find((x) => x.id === id) }; };
 
 // ---------- arayüz ----------
 export function bildir(yazi, ms = 2600) {
@@ -121,6 +157,25 @@ export function modalAc(html) {
 export function modalKapat() { $("#modal").hidden = true; $("#modal-icerik").innerHTML = ""; }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) modalKapat(); });
 document.addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.id === "modal-kapat") modalKapat(); });
+// Erişilebilir sekmeler: kap içinde [role=tab] düğmeleri (aria-controls → panel id). Ok tuşları + Home/End. sec(id) dışarıdan seçer.
+export function sekmeKur(kap, degisti) {
+  const tablar = () => [...kap.querySelectorAll('[role="tab"]')];
+  const sec = (tab, odakla) => {
+    for (const x of tablar()) { const on = x === tab; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1; const pan = document.getElementById(x.getAttribute("aria-controls")); if (pan) pan.hidden = !on; }
+    if (odakla) tab.focus();
+    degisti?.(tab.dataset.sekme);
+  };
+  kap.addEventListener("click", (e) => { const b = e.target.closest('[role="tab"]'); if (b) sec(b); });
+  kap.addEventListener("keydown", (e) => {
+    const l = tablar().filter((x) => x.offsetParent !== null), i = l.indexOf(document.activeElement); if (i < 0) return;
+    const j = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: l.length - 1 }[e.key]; if (j === undefined) return;
+    e.preventDefault(); sec(l[(j + l.length) % l.length], true);
+  });
+  const ilk = tablar().find((x) => x.getAttribute("aria-selected") === "true") || tablar()[0];
+  if (ilk) sec(ilk);
+  return { sec: (ad) => { const b = tablar().find((x) => x.dataset.sekme === ad); if (b) sec(b); } };
+}
+export const planSirasi = () => K.plan.flatMap((g) => g.dersler);
 export const karistir = (d) => { const a = [...d]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------- HR şeması: anahtarlar (birincil = PK, yabancı = FK → hedef tablo) ----------

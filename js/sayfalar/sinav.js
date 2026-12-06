@@ -2,7 +2,7 @@
 // kâğıt (gerçek sınav gibi, çalıştırma yok). Sonuç: puan + konu dökümü + yanlışlar tekrar defterine.
 import { K, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, motorHazir, motor, karistir, deftereEkle, semaDugmesi } from "../ortak.js";
 
-const TURLER = { tam: { test: 10, sorgu: 5, dk: 45, ad: "Tam deneme" }, kisa: { test: 5, sorgu: 2, dk: 20, ad: "Kısa deneme" } };
+const TURLER = { tam: { test: 10, sorgu: 5, dk: 45, ad: "Tam deneme" }, kisa: { test: 5, sorgu: 2, dk: 20, ad: "Kısa deneme" }, final: { test: 0, sorgu: 6, dk: 60, ad: "Final provası" } };
 let sinav = null;
 
 export function sinavSayfasi(main) {
@@ -20,6 +20,7 @@ function giris(main) {
       <div class="mod-sec">
         <label><input type="radio" name="tur" value="tam" checked><b>Tam deneme</b><br><span class="soluk">10 test + 5 sorgu · 45 dk</span></label>
         <label><input type="radio" name="tur" value="kisa"><b>Kısa deneme</b><br><span class="soluk">5 test + 2 sorgu · 20 dk</span></label>
+        <label><input type="radio" name="tur" value="final"><b>Final provası</b><br><span class="soluk">Yalnız klasik soru: 6 sorgu yazma · 60 dk</span></label>
       </div>
       <div class="mod-sec">
         <label><input type="radio" name="mod" value="bilgisayar" checked><b>Bilgisayar modu</b><br><span class="soluk">Sorguyu çalıştırıp sonucu görebilirsin (laboratuvar sınavı gibi).</span></label>
@@ -33,7 +34,9 @@ function giris(main) {
     sinav = {
       tur, mod,
       test: karistir(K.testler).slice(0, T.test).map((t) => ({ ...t, secim: null, sira: karistir(t.secenekler.map((_, i) => i)) })),
-      sorgu: karistir(K.sinav).slice(0, T.sorgu).map((s) => ({ ...s, yazi: "" })),
+      // Final provası: en az yarısı yeni final sorularından (hocanın tarzında), kalanı hocanın sınav sorularından
+      sorgu: (tur === "final" ? karistir([...karistir(K.final || []).slice(0, Math.ceil(T.sorgu / 2)), ...karistir(K.sinav).slice(0, Math.floor(T.sorgu / 2))])
+        : karistir(K.sinav).slice(0, T.sorgu)).map((s) => ({ ...s, yazi: "" })),
       bitis: Date.now() + T.dk * 60 * 1000, adim: 0, bitti: false,
     };
     ciz(main);
@@ -87,7 +90,7 @@ function ciz(main) {
   sure(); sinav.zaman = setInterval(sure, 1000);
 }
 
-const puanlar = () => { const T = sinav.test.length, S = sinav.sorgu.length; const sorguAgirlik = 0.6; return { test: T ? (100 * (1 - sorguAgirlik)) / T : 0, sorgu: S ? (100 * sorguAgirlik) / S : 0 }; };
+const puanlar = () => { const T = sinav.test.length, S = sinav.sorgu.length; const sorguAgirlik = T ? 0.6 : 1; return { test: T ? (100 * (1 - sorguAgirlik)) / T : 0, sorgu: S ? (100 * sorguAgirlik) / S : 0 }; };
 const bosSayisi = () => sinav.test.filter((t) => t.secim === null).length + sinav.sorgu.filter((s) => !s.yazi.trim()).length;
 
 async function bitir(main) {
@@ -96,7 +99,7 @@ async function bitir(main) {
   const P = puanlar();
   let puan = 0;
   const konu = {};   // bolum → [alınan, toplam]
-  const konuEkle = (dersNo, al, top) => { const b = K.dersler.find((d) => d.no === dersNo)?.bolum || "Diğer"; konu[b] ??= [0, 0]; konu[b][0] += al; konu[b][1] += top; };
+  const konuEkle = (dersNo, al, top) => { const b = K.dersler.find((d) => d.no === dersNo)?.bolum || "Final soruları"; konu[b] ??= [0, 0]; konu[b][0] += al; konu[b][1] += top; };
   const donulecek = new Set();
   const testSatir = sinav.test.map((t) => {
     const ok = t.secim === t.dogru; if (ok) puan += P.test; else { donulecek.add(t.ders); deftereEkle("test", t.id); }
@@ -108,11 +111,12 @@ async function bitir(main) {
   const sorguSatir = sinav.sorgu.map((s) => {
     const r = motor.calistir(s.yazi), ref = motor.calistir(s.cevap);
     const k = s.yazi.trim() ? (r.hata ? { dogru: false, mesaj: r.hata } : motor.karsilastir(r, ref, s.sirali)) : { dogru: false, mesaj: "Boş bırakıldı." };
-    if (k.dogru) puan += P.sorgu; else { donulecek.add(s.ders); deftereEkle("sinav", s.id); }
+    const fin = String(s.id).startsWith("fin");
+    if (k.dogru) puan += P.sorgu; else { if (!fin) donulecek.add(s.ders); deftereEkle(fin ? "final" : "sinav", s.id); }
     konuEkle(s.ders, k.dogru ? P.sorgu : 0, P.sorgu);
     return `<div class="kart" style="margin-bottom:10px"><div class="soru" style="font-size:17px">${k.dogru ? "✓" : "✗"} ${kacis(s.soru)}</div>
       ${s.yazi.trim() ? `<div class="soluk">Senin cevabın:</div><div class="cevap-kod">${kacis(s.yazi)}</div>` : ""}
-      ${k.dogru ? "" : `<div class="mesaj yanlis">${kacis(k.mesaj)}</div>`}<div class="soluk">Örnek cevap · <a href="#/sql/ders/${s.ders}">Ders ${iki(s.ders)}</a>:</div><div class="cevap-kod">${kacis(s.cevap)}</div></div>`;
+      ${k.dogru ? "" : `<div class="mesaj yanlis">${kacis(k.mesaj)}</div>`}<div class="soluk">Örnek cevap${fin ? ` (ipucu: ${kacis(s.ipucu)})` : `, <a href="#/sql/ders/${s.ders}">Ders ${iki(s.ders)}</a>`}:</div><div class="cevap-kod">${kacis(s.cevap)}</div></div>`;
   }).join("");
   puan = Math.round(puan);
   durum.sinavlar.push({ tarih: Date.now(), puan, tur: sinav.tur, mod: sinav.mod }); kaydet();

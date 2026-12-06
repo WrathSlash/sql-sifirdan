@@ -10,7 +10,7 @@ import { sinavSayfasi } from "./sayfalar/sinav.js";
 import { semaSayfasi } from "./sayfalar/sema.js";
 import { kopyaSayfasi } from "./sayfalar/kopya.js";
 import { aramaSayfasi } from "./sayfalar/ara.js";
-import { bildirimSayfasi, hakkindaSayfasi } from "./sayfalar/bildirimler.js";
+import { bildirimSayfasi, hakkindaSayfasi, aktarSayfasi } from "./sayfalar/bildirimler.js";
 
 let temizle = null;   // açık sayfanın kapanış işi (ör. video zamanlayıcısı)
 const BASLIK = "SQL Sıfırdan";
@@ -23,13 +23,13 @@ function yolCoz() {
 
 async function yonlendir() {
   if (temizle) { try { temizle(); } catch (_) {} temizle = null; }
-  document.body.classList.remove("odak-modu");
+  document.body.classList.remove("odak-modu", "oynatici-sayfa", "mufredat-kapali");
   const { p, q } = yolCoz();
   const main = $("#icerik");
   let aktif = "", ad = "";
   if (!p.length) { aktif = "ana"; temizle = anaSayfa(main); }
   else if (p[0] === "sql" && p[1] === "ders" && p[2] !== undefined) { aktif = "sql"; ad = `Ders ${iki(+p[2] || 0)}`; temizle = await dersSayfasi(main, +p[2], +(q.get("t") || 0) || 0); }
-  else if (p[0] === "sql" && !p[1]) { aktif = "sql"; ad = "Dersler"; temizle = dersListesi(main); }
+  else if (p[0] === "sql" && !p[1]) { aktif = "sql"; ad = "Kurs"; temizle = dersListesi(main); }
   else if (p[1] === "plan") { aktif = "plan"; ad = "Plan"; temizle = planSayfasi(main); }
   else if (p[1] === "alistirma") { aktif = "alistirma"; ad = "Alıştırma"; temizle = alistirmaSayfasi(main, q); }
   else if (p[1] === "tekrar") { aktif = "tekrar"; ad = "Tekrar"; temizle = tekrarSayfasi(main); }
@@ -39,6 +39,7 @@ async function yonlendir() {
   else if (p[1] === "kopya") { aktif = "kopya"; ad = "Kopya kağıdı"; temizle = await kopyaSayfasi(main); }
   else if (p[1] === "ara") { ad = "Arama"; temizle = await aramaSayfasi(main, q.get("q") || ""); }
   else if (p[0] === "bildirimler") { ad = "Hata bildirimleri"; temizle = bildirimSayfasi(main); }
+  else if (p[0] === "aktar") { ad = "İlerlemeyi taşı"; temizle = await aktarSayfasi(main, q.get("v") || ""); }
   else if (p[0] === "hakkinda") { ad = "Hakkında"; temizle = hakkindaSayfasi(main); }
   else { aktif = "ana"; temizle = anaSayfa(main); }
   document.title = ad ? `${ad} · ${BASLIK}` : BASLIK;
@@ -104,6 +105,10 @@ document.addEventListener("durum", ustGuncelle);
 window.addEventListener("hashchange", yonlendir);
 ustGuncelle();
 yonlendir();
+
+// Üst çubuğun gerçek yüksekliği → CSS (yapışkan müfredat paneli bunun altından başlar)
+const ustH = () => document.documentElement.style.setProperty("--ust-h", `${$("header").offsetHeight}px`);
+new ResizeObserver(ustH).observe($("header")); ustH();
 
 // İnternetsiz çalışma (alıştırmalar, SQL alanı, sınav; videolar internet ister)
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});

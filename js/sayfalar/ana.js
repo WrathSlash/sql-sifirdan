@@ -26,7 +26,7 @@ function sinavKutusu() {
       yazi = `<p><b class="isaret" style="font-size:26px">${gun} gün</b> kaldı.</p><p class="soluk">${durumYazi}</p>`;
     }
   }
-  return `<div class="kart"><h3>Sınava kaç gün var?</h3>${yazi}
+  return `<div class="kart"><h2 class="h3">Sınava kaç gün var?</h2>${yazi}
     <div class="tarih-satir"><label for="sinav-tarih" class="soluk kucuk-yazi">Sınav tarihi</label><input type="date" id="sinav-tarih" value="${kacis(t)}"></div></div>`;
 }
 
@@ -58,7 +58,7 @@ export function anaSayfa(main) {
             <button class="buyuk" id="on-dakika" title="10 dakikalık sayacı başlatır ve dersi açar">Sadece 10 dakika</button>
           </div>
           <p class="soluk kucuk-yazi">Başlamak zor geliyorsa 10 dakikalık sayacı aç. Bitince bırakabilirsin.</p>`}
-        <h3 style="margin-top:22px">Bugünün listesi <span class="soluk kucuk-yazi">${bitenBugun.length}/${gunDersleri.length} bitti${kalanDk ? ` · yaklaşık ${kalanDk} dk video kaldı` : ""}</span></h3>
+        <h2 class="h3" style="margin-top:22px">Bugünün listesi <span class="soluk kucuk-yazi">${bitenBugun.length}/${gunDersleri.length} bitti${kalanDk ? ` · yaklaşık ${kalanDk} dk video kaldı` : ""}</span></h2>
         <ul class="gun-liste">${gunDersleri.map((d) => `<li class="${durum.izlendi[d.id] ? "bitti" : ""}${d.no === siradaki.no ? " simdi" : ""}">
             <span class="kutu" aria-hidden="true">${durum.izlendi[d.id] ? "✓" : ""}</span>
             <span class="no">${String(d.no).padStart(2, "0")}</span>
@@ -66,9 +66,9 @@ export function anaSayfa(main) {
         <div class="not-kutu"><b>Bugünün tuzağı.</b> ${md(g.tuzak)}</div>
       </section>
       <div class="yan-kartlar">
-        ${tekrar ? `<div class="kart"><h3>Tekrar sırası gelen ${tekrar} soru var</h3><p class="soluk">Daha önce yanlış yaptığın sorular. Yeni derse geçmeden önce çöz, unutmadan pekişsin.</p><a class="dugme ana" href="#/sql/tekrar">Tekrara geç</a></div>` : ""}
+        ${tekrar ? `<div class="kart"><h2 class="h3">Tekrar sırası gelen ${tekrar} soru var</h2><p class="soluk">Daha önce yanlış yaptığın sorular. Yeni derse geçmeden önce çöz, unutmadan pekişsin.</p><a class="dugme ana" href="#/sql/tekrar">Tekrara geç</a></div>` : ""}
         ${sinavKutusu()}
-        <div class="kart"><h3>Durumun</h3>
+        <div class="kart"><h2 class="h3">Durumun</h2>
           <div class="sayi-kutu">
             <div><b>${izlenen}/${K.dersler.length}</b><span>ders</span></div>
             <div><b>${Object.keys(durum.alistirma).length}</b><span>alıştırma</span></div>

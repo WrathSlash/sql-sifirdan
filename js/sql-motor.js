@@ -256,6 +256,11 @@ function oracleDenetle(sql, sema) {
   const hatalar = [], ipuclari = [];
   const mask = maskele(sql);
   const c = cumleler(sql);
+  // 0) parantez dengesi (2026-12-06): ALL/ANY dönüşümü eksik kapanan parantezi yutup sorguyu çalıştırıyordu; Oracle ORA-00907 verir
+  //    (docs.oracle.com/en/error-help/db/ora-00907). Fazla kapanan parantez için Oracle kodu doğrulanmadı → kodsuz mesaj.
+  const acik = (mask.match(/\(/g) || []).length, kapali = (mask.match(/\)/g) || []).length;
+  if (acik > kapali) return { hatalar: ["ORA-00907: missing right parenthesis — açılan bir parantez kapanmamış. Her ( için bir ) olmalı."], ipuclari };
+  if (kapali > acik) return { hatalar: ["Sözdizimi hatası: fazladan kapanan parantez var. Her ) için önce bir ( olmalı."], ipuclari };
   // 1) tablo lakabında AS
   if (/\b(FROM|JOIN)\s+\w+\s+AS\s+\w+/i.test(mask) || (c.FROM && /,\s*\w+\s+AS\s+\w+/i.test(maskele(c.FROM))))
     hatalar.push("ORA-00933: SQL command not properly ended — Oracle'da tablo lakabında AS kullanılmaz (FROM employees e).");
