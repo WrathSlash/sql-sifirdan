@@ -39,7 +39,7 @@ export const SEVIYELER = {
   kolay: { ad: "Kolay", aciklama: "Tek tablo, WHERE, sıralama, basit fonksiyon." },
   orta: { ad: "Orta", aciklama: "JOIN, toplama fonksiyonları, GROUP BY." },
   zor: { ad: "Zor", aciklama: "Çok tablolu JOIN, HAVING, alt sorgu." },
-  msk: { ad: "MŞK", aciklama: "En zor sorular, en sert puanlama. Kâğıt modu, kısa süre, yanlış test cevabı puan götürür." },
+  msk: { ad: "MŞK", aciklama: "En zor sorular, kısmi puan yok: en ufak fark soruyu sıfırlar. Kâğıt modu, kısa süre, yanlış test cevabı puan götürür." },
 };
 
 // Klasik (sorgu yazma) seviyesi. Kolay = tek tablo, toplama yok. Zor = alt sorgu, HAVING, 3+ tablo ya da çok kavram bir arada.

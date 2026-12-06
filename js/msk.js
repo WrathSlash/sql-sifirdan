@@ -1,17 +1,18 @@
-// MŞK modu puanlaması: sonuç doğru olsa bile örnek cevaptan (hocanın kalıbından) her farkta puan kırar.
+// MŞK modu puanlaması: sonuç doğru olsa bile örnek cevaptan (hocanın kalıbından) en ufak farkta o sorunun TAMAMI 0 olur.
 // Saf modül: motor sonuçlarını (kolonlar/satirlar) ve HR şemasının sütun adlarını alır, DOM kullanmaz.
 // Kurallar ekranda da listelenir (sinav.js → MSK_KURALLAR); burada değişen kural orada da değişmeli.
 
+// Klasik soruda: sonuç yanlışsa ya da aşağıdaki kusurlardan BİRİ bile varsa o sorunun tamamı 0. Kısmi puan yok.
 export const MSK_KURALLAR = [
-  ["Sonuç yanlışsa, sorgu hata veriyorsa ya da boşsa", "0 puan"],
-  ["Sütunlar sorudaki sırada değil", "−%15"],
-  ["Soruda ya da örnek cevapta takma ad (başlık) var, seninki farklı", "−%10 her biri, en çok −%20"],
-  ["Soruda \"JOIN ile\" / \"WHERE ile\" / \"alt sorgu ile\" yazıyor, sen başka yolla çözdün", "−%25"],
-  ["Soru yolu söylemiyor ama örnek cevap JOIN'li, sen virgüllü yazdın (ya da tersi)", "−%10"],
-  ["Birden çok tablo var, sütunun önünde tablo lakabı yok (e.salary yerine salary)", "−%10"],
-  ["Birden çok tablo var, tabloya lakap vermedin (employees e gibi)", "−%5"],
-  ["Gerekmeyen tablo bağladın", "−%10"],
-  ["İstenmeyen ORDER BY ya da DISTINCT", "−%5 her biri"],
+  ["Sonuç yanlış, sorgu hata veriyor ya da boş", "0 puan"],
+  ["Sütunlar sorudaki sırada değil", "0 puan"],
+  ["Soruda ya da örnek cevapta takma ad (başlık) var, seninki farklı", "0 puan"],
+  ["Soruda \"JOIN ile\" / \"WHERE ile\" / \"alt sorgu ile\" yazıyor, sen başka yolla çözdün", "0 puan"],
+  ["Soru yolu söylemiyor ama örnek cevap JOIN'li, sen virgüllü yazdın (ya da tersi)", "0 puan"],
+  ["Birden çok tablo var, sütunun önünde tablo lakabı yok (e.salary yerine salary)", "0 puan"],
+  ["Birden çok tablo var, tabloya lakap vermedin (employees e gibi)", "0 puan"],
+  ["Gerekmeyen tablo bağladın", "0 puan"],
+  ["İstenmeyen ORDER BY ya da DISTINCT", "0 puan"],
   ["Testte yanlış cevap", "o sorunun puanının dörtte biri eksi (boş 0)"],
 ];
 
@@ -63,12 +64,12 @@ const nd = (v) => (v === null ? "∅" : typeof v === "number" ? String(Math.roun
 const sutunImza = (r, j) => r.satirlar.map((s) => nd(s[j])).sort().join("\u0001");
 
 // Bir klasik sorunun MŞK puanı. kul/ref = motor.calistir sonuçları, k = motor.karsilastir sonucu.
-// Dönüş: { oran (0–1), kesinti: [{ oran, neden }] }
+// Dönüş: { oran (1 ya da 0), kesinti: [{ neden }] }. Tek kusur bile soruyu sıfırlar.
 export function mskKlasik({ soru, yazi, cevap, kul, ref, k, sutunlar }) {
-  if (!String(yazi || "").trim()) return { oran: 0, kesinti: [{ oran: 1, neden: "Boş bırakıldı." }] };
-  if (kul.hata || !k.dogru) return { oran: 0, kesinti: [{ oran: 1, neden: kul.hata ? "Sorgu hata veriyor." : k.mesaj }] };
+  if (!String(yazi || "").trim()) return { oran: 0, kesinti: [{ neden: "Boş bırakıldı." }] };
+  if (kul.hata || !k.dogru) return { oran: 0, kesinti: [{ neden: kul.hata ? "Sorgu hata veriyor." : k.mesaj }] };
   const kes = [];
-  const ekle = (oran, neden) => kes.push({ oran, neden });
+  const ekle = (_, neden) => kes.push({ neden });
   // 1) Sütun sırası
   const sirasiAyni = ref.kolonlar.every((_, j) => sutunImza(ref, j) === sutunImza(kul, j));
   if (!sirasiAyni) ekle(0.15, "Sütunlar istenen sırada değil.");
@@ -104,14 +105,13 @@ export function mskKlasik({ soru, yazi, cevap, kul, ref, k, sutunlar }) {
   if (TU.liste.length > TR.liste.length) ekle(0.1, "Gerekmeyen tablo bağladın.");
   if (/\border\s+by\b/i.test(tirnaksiz(yazi)) && !/\border\s+by\b/i.test(tirnaksiz(cevap))) ekle(0.05, "Sıralama istenmedi, ORDER BY fazladan.");
   if (/\bdistinct\b/i.test(tirnaksiz(yazi)) && !/\bdistinct\b/i.test(tirnaksiz(cevap))) ekle(0.05, "DISTINCT istenmedi.");
-  const toplam = Math.min(0.7, kes.reduce((t, x) => t + x.oran, 0));   // doğru sonuç en az %30 alır
-  return { oran: Math.round((1 - toplam) * 100) / 100, kesinti: kes };
+  return { oran: kes.length ? 0 : 1, kesinti: kes };
 }
 
 // MŞK'nın yorumları: aynı durum için birkaç cümle, sırayla dönsün (rastgele değil, yazdırınca aynı kalsın)
 const YORUM = {
   tam: ["Hımm. Bu sefer kıracak bir yer bulamadım. Bir dahakine bulurum.", "Doğru. Böyle yazacaksın, başka türlü değil.", "Tamam. Sınavda da böyle yaz."],
-  kesik: ["Sonuç doğru ama ben yazdığına bakarım, niyetine değil.", "Derste nasıl gösterdim? Öyle yazacaksın.", "Az kalsın tam alıyordun. Az kalsın."],
+  kusur: ["Sonuç doğru ama ben yazdığına bakarım, niyetine değil. Sıfır.", "Derste nasıl gösterdim? Öyle yazmadın. Sıfır.", "Bir şey bile farklıysa benim için yanlış."],
   sifir: ["Kâğıtta ne yazıyorsa onu okurum. Bu yanlış.", "Bu sorguyu çalıştırsan ne çıkardı, düşündün mü?", "Sıfır. Dersi tekrar izle."],
   bos: ["Boş kâğıda puan vermem.", "Hiç denemedin mi? En azından SELECT yazardın."],
   testDogru: ["Doğru.", "Bunu bilmen gerekiyordu zaten."],

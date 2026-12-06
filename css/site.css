@@ -562,7 +562,8 @@ label.onay input { accent-color: var(--vurgu); }
 .msk-soz { border-left: 4px solid var(--yanlis); padding: 6px 12px; margin: 10px 0; font-weight: 600; font-style: italic; }
 .msk-soz.buyuk { font-size: 18px; display: inline-block; text-align: left; }
 .etiket.kesik { color: var(--where); }
-.kesinti { margin: 8px 0; padding-left: 20px; }
+.kesinti { margin: 8px 0; }
+.kesinti ul { margin: 4px 0 0; padding-left: 22px; }
 .kesinti b { color: var(--yanlis); }
 .soru-gezgin { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; }
 .soru-gezgin button { min-width: 38px; padding: 6px 8px; font-size: 14px; font-variant-numeric: tabular-nums; }

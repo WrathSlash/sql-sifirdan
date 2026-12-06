@@ -51,7 +51,7 @@ function giris(main, a = { seviye: "orta", tip: "karisik", sayi: 10, mod: "bilgi
         ${Object.entries(SEVIYELER).map(([k, s]) => radyo("seviye", k, a.seviye === k, s.ad, s.aciklama)).join("")}
       </div></fieldset>
       <div id="msk-not" class="msk-kutu" ${a.seviye === "msk" ? "" : "hidden"}>
-        <p><b>MŞK modu.</b> Hocanın en huysuz hali. Kâğıt modunda çözersin, süre kısa. Puanlarken sonuç doğru olsa bile her farkta kırar:</p>
+        <p><b>MŞK modu.</b> Hocanın en huysuz hali. Kâğıt modunda çözersin, süre kısa. Kısmi puan yok: sonuç doğru olsa bile aşağıdakilerden biri varsa o sorunun tamamı yanlış sayılır.</p>
         <ul class="kucuk-yazi">${MSK_KURALLAR.map(([k, p]) => `<li>${kacis(k)}: <b>${kacis(p)}</b></li>`).join("")}</ul>
       </div>
       <fieldset><legend>Soru tipi</legend><div class="mod-sec">
@@ -227,8 +227,9 @@ async function bitir(main) {
     const oran = m ? m.oran : k.dogru ? 1 : 0;
     if (!k.dogru) { if (q.ders !== undefined) donulecek.add(q.ders); deftereEkle(DEFTER_TUR[q.kaynak] || "alistirma", q.id); }
     konuEkle(q, P.sorgu * oran, P.sorgu);
-    const tur = !q.yazi.trim() ? "bos" : oran === 1 ? "tam" : oran > 0 ? "kesik" : "sifir";
-    return { q, k, oran, puan: P.sorgu * oran, kesinti: m && oran > 0 ? m.kesinti : [], yorum: msk ? mskYorum(tur, i) : "" };
+    const kusurlu = !!m && k.dogru && !kul.hata && !!q.yazi.trim() && m.kesinti.length > 0;   // sonuç doğru ama MŞK sıfırladı
+    const tur = !q.yazi.trim() ? "bos" : oran === 1 ? "tam" : kusurlu ? "kusur" : "sifir";
+    return { q, k, oran, puan: P.sorgu * oran, kesinti: kusurlu ? m.kesinti : [], yorum: msk ? mskYorum(tur, i) : "" };
   });
   const puan = Math.max(0, Math.round([...testler, ...sorgular].reduce((t, x) => t + x.puan, 0)));
   durum.sinavlar.push({ tarih: Date.now(), puan, ...sinav.ayar });
@@ -250,7 +251,7 @@ function sonucCiz(main) {
   const sorguSatir = s.sorgular.map(({ q, k, oran, puan, kesinti, yorum }) => `<div class="kart" style="margin-bottom:10px"><div class="soru" style="font-size:17px">${etiket(oran)} <span class="soluk kucuk-yazi">${fmt(puan)}/${fmt(s.P.sorgu)} puan</span> ${md(q.soru)}</div>
       ${q.yazi.trim() ? `<div class="soluk">Senin cevabın:</div><div class="cevap-kod">${kacis(q.yazi)}</div>` : ""}
       ${k.dogru ? "" : `<div class="mesaj yanlis">${kacis(k.mesaj)}</div>`}
-      ${kesinti.length ? `<ul class="kesinti">${kesinti.map((x) => `<li><b>−%${Math.round(x.oran * 100)}</b> ${kacis(x.neden)}</li>`).join("")}</ul>` : ""}
+      ${kesinti.length ? `<div class="kesinti"><b>Sonuç doğru ama sıfır aldın:</b><ul>${kesinti.map((x) => `<li>${kacis(x.neden)}</li>`).join("")}</ul></div>` : ""}
       ${yorum ? `<p class="msk-soz">MŞK: ${kacis(yorum)}</p>` : ""}
       <div class="soluk">Örnek cevap (${kaynakAdi(q)}${q.ders !== undefined ? `, <a href="${Y}/ders/${q.ders}">Ders ${iki(q.ders)}</a>` : ""}):</div><div class="cevap-kod">${kacis(q.cevap)}</div></div>`).join("");
   main.innerHTML = `
@@ -307,7 +308,7 @@ function sonucKagidi(s) {
       <p><b>${bos ? "Boş" : durumYazi(ok ? 1 : 0)}</b>, ${fmt(puan)}/${fmt(s.P.test)} puan. ${!bos ? `Cevabın: ${HARF[t.sira.indexOf(t.secim)]}) ${md(t.secenekler[t.secim])}. ` : ""}Doğru: ${HARF[t.sira.indexOf(t.dogru)]}) ${md(t.secenekler[t.dogru])}.${yorum ? ` MŞK: ${kacis(yorum)}` : ""}</p></li>`).join("")}</ol>` : ""}
     ${s.sorgular.length ? `<h2>Klasik</h2><ol class="ks-liste" start="${n + 1}">${s.sorgular.map(({ q, k, oran, puan, kesinti, yorum }) => `<li class="ks-soru"><div class="ks-metin">${md(q.soru)}</div>
       <p><b>${q.yazi.trim() ? durumYazi(oran) : "Boş"}</b>, ${fmt(puan)}/${fmt(s.P.sorgu)} puan.${k.dogru || !q.yazi.trim() ? "" : ` ${kacis(k.mesaj)}`}${yorum ? ` MŞK: ${kacis(yorum)}` : ""}</p>
-      ${kesinti.length ? `<ul>${kesinti.map((x) => `<li>−%${Math.round(x.oran * 100)}: ${kacis(x.neden)}</li>`).join("")}</ul>` : ""}
+      ${kesinti.length ? `<p>Sonuç doğru ama sıfır aldın:</p><ul>${kesinti.map((x) => `<li>${kacis(x.neden)}</li>`).join("")}</ul>` : ""}
       ${q.yazi.trim() ? `<div class="ks-cevap"><span>Cevabın:</span><pre>${kacis(q.yazi)}</pre></div>` : ""}
       <div class="ks-cevap"><span>Örnek cevap:</span><pre>${kacis(q.cevap)}</pre></div></li>`).join("")}</ol>` : ""}
   </div>`;
