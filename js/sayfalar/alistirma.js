@@ -1,6 +1,6 @@
 // Alıştırma ve test kartları (her yerde aynı bileşen) + Alıştırma merkezi (sekmeler: video alıştırmaları, satır sıralama,
 // hatayı bul, final soruları, konu kartları)
-import { K, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorHazir, motor, semaDugmesi, isaretle, sekmeKur, karistir } from "../ortak.js";
+import { Y, K, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorHazir, motor, semaDugmesi, isaretle, sekmeKur, karistir } from "../ortak.js";
 import { siralamaKart, hatabulKart, finalKart, konuKart, ekCozuldu } from "./ek.js";
 
 // a: {id, ders?, soru, ipucu, cevap, sirali, aciklama?}
@@ -10,12 +10,12 @@ export function alistirmaKart(kap, a, sayac, sec = {}) {
   const depo = tur === "alistirma" ? durum.alistirma : durum.ek, anahtar = tur === "alistirma" ? a.id : `${tur}:${a.id}`;
   const cozuldu = depo[anahtar];
   kap.innerHTML = `
-    <div class="adim-say">${kacis(sayac)}${a.ders !== undefined ? `, Ders ${iki(a.ders)}` : ""} ${cozuldu ? '<span style="color:var(--dogru)">✓ çözüldü</span>' : ""}</div>
+    <div class="adim-say">${kacis(sayac)}${a.ders !== undefined ? `, Ders ${iki(a.ders)}` : ""} ${cozuldu ? '<span class="cozuldu">Çözüldü</span>' : ""}</div>
     <div class="soru">${md(a.soru)}</div>
     ${a.ipucu ? `<button class="kucuk ipucu-btn">İpucu</button><div class="ipucu-kutu" hidden>${md(a.ipucu)}</div>` : ""}
     <textarea class="editor" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="SELECT …&#10;FROM …" aria-label="SQL sorgun">${kacis(sec.baslangic || "")}</textarea>
     <div class="dugmeler">
-      <button class="ana calistir">▶ Çalıştır</button>
+      <button class="ana calistir">Çalıştır</button>
       <button class="yesil kontrol">Kontrol et</button>
       <button class="kucuk cevap-btn">Cevabı göster</button>
       <button class="kucuk sema-btn" title="Tablolar ve sütunlar">Şema</button>
@@ -62,7 +62,7 @@ const TURLER = [
   { ad: "video", yazi: "Video alıştırmaları", liste: () => K.alistirmalar, cozuldu: (a) => !!durum.alistirma[a.id], ciz: alistirmaKart,
     aciklama: "Videolardaki dur ve dene soruları. Sonuçlar gerçek HR verisinden; Oracle'da hata veren yazım burada da hata verir." },
   { ad: "siralama", yazi: "Satır sıralama", liste: () => K.parsons || [], cozuldu: (p) => ekCozuldu("parsons", p.id), ciz: siralamaKart,
-    aciklama: "Hocanın sınav cevapları satır satır karıştırıldı. Doğru sıraya diz: yazmadan önce kalıbı oturtmanın hızlı yolu." },
+    aciklama: "Hocanın sınav cevapları satır satır karıştırıldı. Doğru sıraya dizdikçe kalıp oturur, sonra yazması kolaylaşır." },
   { ad: "hatabul", yazi: "Hatayı bul", liste: () => K.hatabul || [], cozuldu: (h) => ekCozuldu("hatabul", h.id), ciz: hatabulKart,
     aciklama: "Her sorguda sınavda sık yapılan bir hata var. Bir kısmı Oracle mesajı verir, bir kısmı mesajsız yanlış sonuç (sessiz hata)." },
   { ad: "final", yazi: "Final soruları", liste: () => K.final || [], cozuldu: (f) => ekCozuldu("final", f.id), ciz: finalKart,
@@ -82,7 +82,7 @@ export function alistirmaSayfasi(main, q) {
     ${TURLER.map((t) => `<div role="tabpanel" id="ap-${t.ad}" aria-labelledby="ak-${t.ad}" hidden></div>`).join("")}`;
   const cizildi = new Set();
   sekmeKur($(".alt-sekmeler", main), (ad) => {
-    history.replaceState(null, "", `#/sql/alistirma${ad === "video" ? (q.get("ders") ? `?ders=${encodeURIComponent(q.get("ders"))}` : "") : `?tur=${ad}`}`);
+    history.replaceState(null, "", `${Y}/alistirma${ad === "video" ? (q.get("ders") ? `?ders=${encodeURIComponent(q.get("ders"))}` : "") : `?tur=${ad}`}`);
     if (cizildi.has(ad)) return; cizildi.add(ad);
     gezgin($(`#ap-${ad}`), TURLER.find((t) => t.ad === ad), ad === "video" ? q.get("ders") : null);
   });
@@ -103,7 +103,7 @@ function gezgin(pan, T, dersFiltre) {
         <option value="hepsi">Hepsi (${tum.length})</option><option value="cozulmemis">${T.ad === "kart" ? "Henüz bilmediklerim" : "Çözmediklerim"}</option>
         ${T.ad === "kart" ? `<option value="karisik">Karışık sıra</option>` : ""}${secenekler}
       </select>
-      <button class="kucuk g-onceki">← Önceki</button><span class="adim-say g-sayac"></span><button class="kucuk g-sonraki">Sonraki →</button>
+      <button class="kucuk g-onceki">Önceki</button><span class="adim-say g-sayac"></span><button class="kucuk g-sonraki">Sonraki</button>
       <span class="soluk kucuk-yazi sayac-cozulen" style="margin-left:auto"></span>
     </div>
     <div class="g-kart"></div>`;
@@ -121,7 +121,7 @@ function gezgin(pan, T, dersFiltre) {
     const l = liste();
     if (!l.length) { $(".g-kart", pan).innerHTML = `<div class="kart">Bu seçimde soru yok.${filtre === "cozulmemis" ? " Hepsini bitirmişsin." : ""}</div>`; $(".g-sayac", pan).textContent = ""; return; }
     sira = Math.max(0, Math.min(sira, l.length - 1));
-    $(".g-sayac", pan).textContent = `${sira + 1} / ${l.length}`;
+    $(".g-sayac", pan).textContent = `${sira + 1}/${l.length}`;
     const div = document.createElement("div"); if (T.ad !== "kart") div.className = "kart"; $(".g-kart", pan).replaceChildren(div);
     T.ciz(div, l[sira], `${sira + 1}/${l.length}`, { sonuc: () => { $(".sayac-cozulen", pan).textContent = cozulenYazi(); } });
   };

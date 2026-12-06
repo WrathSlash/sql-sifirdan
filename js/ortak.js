@@ -1,5 +1,11 @@
-// Ortak yardımcılar: durum (tarayıcıda), SQL motoru, sonuç tablosu, yanlış defteri (aralıklı tekrar), modal, bildirim.
-export const K = window.KURS;
+// Ortak yardımcılar: açık kurs (K), durum (tarayıcıda), SQL motoru, sonuç tablosu, yanlış defteri (aralıklı tekrar), modal, bildirim.
+// Çok kurslu: kurslar/katalog.js (window.SITE, window.KATALOG) baştan yüklü; kursun verisi kursAc(id) ile gerekince yüklenir.
+// K, KB, Y, durum ve motorHazir "export let": kurs değişince bütün sayfalar yeni değeri görür (ES modül canlı bağı).
+export const SITE = window.SITE;
+export const KATALOG = window.KATALOG;
+export let K = null;       // açık kursun verisi (window.KURSLAR[id])
+export let KB = null;      // açık kursun katalog kaydı (ad, özellikler)
+export let Y = "#/";       // açık kursun adres öneki: "#/sql"
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const kacis = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -12,10 +18,61 @@ export const sureYaz = (t) => { t = Math.max(0, Math.floor(t)); const h = Math.f
 export const sadelestir = (s) => String(s).toLocaleLowerCase("tr").replace(/[ıİ]/g, "i").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[_`*]/g, " ");
 
 // ---------- kalıcı durum (yalnız bu tarayıcıda; hesap gerekmez) ----------
-const ANAHTAR = "dersSitesi:sql:v1";
-export const durum = { izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, notlar: {}, geriSar: {}, ek: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } };
-try { const k = JSON.parse(localStorage.getItem(ANAHTAR) || "{}"); for (const a of Object.keys(durum)) if (k[a] !== undefined) durum[a] = typeof durum[a] === "object" && !Array.isArray(durum[a]) ? { ...durum[a], ...k[a] } : k[a]; } catch (_) {}
-export const kaydet = () => { try { localStorage.setItem(ANAHTAR, JSON.stringify(durum)); } catch (_) {} document.dispatchEvent(new Event("durum")); };
+// Her kursun ilerlemesi ayrı anahtarda: dersSitesi:<kurs>:v1 (SQL'in eski anahtarı aynen kaldı, eski ilerleme kaybolmaz)
+export const durumAnahtari = (id) => `dersSitesi:${id}:v1`;
+const bosDurum = () => ({ izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, notlar: {}, geriSar: {}, ek: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } });
+export function durumOku(id) {
+  const d = bosDurum();
+  try { const k = JSON.parse(localStorage.getItem(durumAnahtari(id)) || "{}"); for (const a of Object.keys(d)) if (k[a] !== undefined) d[a] = typeof d[a] === "object" && d[a] !== null && !Array.isArray(d[a]) ? { ...d[a], ...k[a] } : k[a]; } catch (_) {}
+  return d;
+}
+export let durum = bosDurum();
+export const kaydet = () => { if (!KB) return; try { localStorage.setItem(durumAnahtari(KB.id), JSON.stringify(durum)); } catch (_) {} document.dispatchEvent(new Event("durum")); };
+export const sonKurs = () => { let id = null; try { id = localStorage.getItem("dersSitesi:sonKurs"); } catch (_) {} return KATALOG.some((k) => k.id === id) ? id : KATALOG[0].id; };
+
+// Betikleri sırayla çalıştır ama paralel indir (async=false); aynı betik bir kez yüklenir
+const betikler = {};
+const betikYukle = (src) => (betikler[src] ??= new Promise((coz, red) => {
+  const s = document.createElement("script"); s.src = src; s.async = false;
+  s.onload = () => coz(); s.onerror = () => { delete betikler[src]; red(new Error(`${src} yüklenemedi. İnternet bağlantını kontrol et.`)); };
+  document.head.appendChild(s);
+}));
+
+// Kursun verisini yükler ama açmaz (ana sayfadaki "devam et" kartları için)
+export async function kursVeriYukle(id) {
+  if (!window.KURSLAR?.[id]) await betikYukle(`kurslar/${id}/veri.js`);
+  return window.KURSLAR[id];
+}
+// Sıradaki ders: plan varsa plan sırasıyla, yoksa numara sırasıyla bitmemiş ilk ders
+export function siradakiDersi(v, d) {
+  const sira = v.plan ? v.plan.flatMap((g) => g.dersler) : v.dersler.map((x) => x.no);
+  const no = sira.find((n) => !d.izlendi[v.dersler.find((x) => x.no === n)?.id]);
+  return no === undefined ? null : v.dersler.find((x) => x.no === no);
+}
+
+// Kursu aç: verisini yükle, ilerlemesini oku, SQL kursuysa motoru hazırlamaya başla. Aynı kurs açıksa bir şey yapmaz.
+const motorlar = {};
+export async function kursAc(id) {
+  if (KB?.id === id) return;
+  const b = KATALOG.find((k) => k.id === id);
+  if (!b) throw new Error("Böyle bir kurs yok.");
+  await kursVeriYukle(id);
+  KB = b; K = window.KURSLAR[id]; Y = `#/${id}`; window.KURS = K;
+  durum = durumOku(id); zamanP = null;
+  motor = null;
+  if (b.ozellik?.sql) {
+    // motor (~900 KB) sayfa çizildikten sonra, tarayıcı boşalınca iner; ilk görüntüyü yavaşlatmasın
+    const bos = new Promise((r) => {
+      const sonra = () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : r()), 1200);
+      if (document.readyState === "complete") sonra(); else addEventListener("load", sonra, { once: true });
+    });
+    motorHazir = (motorlar[id] ??= bos.then(() => Promise.all(["vendor/sql-wasm-ikili.js", "vendor/sql-wasm.js", "js/sql-motor.js"].map(betikYukle)))
+      .then(() => window.SqlAraci.sqlMotoruHazirla(K.hr)));
+    motorHazir.then((m) => { if (KB?.id === id) motor = m; }).catch(() => {});
+  } else motorHazir = Promise.reject(new Error("Bu kursta SQL motoru yok."));
+  motorHazir.catch(() => {});
+  try { localStorage.setItem("dersSitesi:sonKurs", id); } catch (_) {}
+}
 
 // ---------- çalışma günleri (seri) ----------
 export const gunAnahtar = (t = new Date()) => `${t.getFullYear()}-${iki(t.getMonth() + 1)}-${iki(t.getDate())}`;
@@ -38,24 +95,32 @@ export function planGunu() {
 }
 
 // ---------- yedek (ilerleme yalnız bu tarayıcıda; başka cihaza taşımak için dosya) ----------
-export function yedekMetni() { return JSON.stringify({ tur: "sql-sifirdan-yedek", surum: 1, tarih: new Date().toISOString(), durum }, null, 1); }
-// Yedeği doğrular ve durum alanlarını döndürür (uygulamaz): tür, alan tipleri; bilinmeyen alanlar atılır
+// Yedek biçimi: { tur: "sifirdan-yedek", kurs: "sql", durum }. Eski SQL yedekleri ("sql-sifirdan-yedek") de açılır.
+const yedekNesnesi = () => ({ tur: "sifirdan-yedek", surum: 2, kurs: KB.id, tarih: new Date().toISOString(), durum });
+export function yedekMetni() { return JSON.stringify(yedekNesnesi(), null, 1); }
+// Yedeği doğrular, { kurs, durum } döndürür (uygulamaz): tür, alan tipleri; bilinmeyen alanlar atılır
 export function yedekDogrula(metin) {
   if (metin.length > 2_000_000) throw new Error("Dosya çok büyük.");
   const v = JSON.parse(metin);
-  if (!v || v.tur !== "sql-sifirdan-yedek" || typeof v.durum !== "object" || Array.isArray(v.durum)) throw new Error("Bu bir SQL Sıfırdan yedeği değil.");
-  const yeni = {};
-  for (const a of Object.keys(durum)) {
+  const kurs = v?.tur === "sql-sifirdan-yedek" ? "sql" : v?.tur === "sifirdan-yedek" ? v.kurs : null;
+  if (!kurs || typeof v.durum !== "object" || Array.isArray(v.durum) || v.durum === null) throw new Error("Bu dosya bu sitenin yedeği değil.");
+  if (!KATALOG.some((k) => k.id === kurs)) throw new Error("Yedekteki kurs bu sitede yok.");
+  const ornek = bosDurum(), yeni = {};
+  for (const a of Object.keys(ornek)) {
     const gelen = v.durum[a];
     if (gelen === undefined) continue;
-    const bekle = durum[a] === null ? "number" : Array.isArray(durum[a]) ? "array" : typeof durum[a];
+    const bekle = ornek[a] === null ? "number" : Array.isArray(ornek[a]) ? "array" : typeof ornek[a];
     const tur = gelen === null ? "null" : Array.isArray(gelen) ? "array" : typeof gelen;
     if (tur !== bekle && !(a === "sonDers" && tur === "null")) throw new Error(`Yedekte "${a}" alanı bozuk.`);
     yeni[a] = gelen;
   }
-  return yeni;
+  return { kurs, durum: yeni };
 }
-export function yedektenYukle(metin) { Object.assign(durum, yedekDogrula(metin)); kaydet(); }
+export function yedektenYukle(metin) {
+  const { kurs, durum: g } = yedekDogrula(metin);
+  if (kurs !== KB.id) throw new Error(`Bu yedek ${KATALOG.find((k) => k.id === kurs).ad} kursuna ait. Önce o kursu seç.`);
+  Object.assign(durum, g); kaydet();
+}
 // Gelen ilerlemeyi bu cihazdakiyle birleştirir: bitenler birleşir, konum en ileri olan, listeler tarihle tekilleşir; ayarlar burada kalır
 export function birlestir(g) {
   for (const a of ["izlendi", "alistirma", "testler", "ek", "gunler"]) durum[a] = { ...(g[a] || {}), ...durum[a] };
@@ -75,7 +140,7 @@ const b64u = (bayt) => { let s = ""; for (let i = 0; i < bayt.length; i += 0x800
 const b64uCoz = (s) => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
 const akis = async (bayt, akim) => new Uint8Array(await new Response(new Blob([bayt]).stream().pipeThrough(akim)).arrayBuffer());
 export async function tasimaKodu() {
-  const bayt = new TextEncoder().encode(JSON.stringify({ tur: "sql-sifirdan-yedek", surum: 1, tarih: new Date().toISOString(), durum }));
+  const bayt = new TextEncoder().encode(JSON.stringify(yedekNesnesi()));
   if (typeof CompressionStream === "function") { try { return "z" + b64u(await akis(bayt, new CompressionStream("deflate-raw"))); } catch (_) {} }
   return "j" + b64u(bayt);
 }
@@ -90,8 +155,10 @@ export async function tasimaCoz(kod) {
 }
 
 // ---------- SQL motoru (sql.js + Oracle taklidi; videolardaki gerçek HR verisi) ----------
+// kursAc doldurur; SQL motoru olmayan kursta motorHazir reddedilmiş bir söz
 export let motor = null;
-export const motorHazir = window.SqlAraci.sqlMotoruHazirla(K.hr).then((m) => (motor = m));
+export let motorHazir = Promise.reject(new Error("Kurs açılmadı."));
+motorHazir.catch(() => {});
 
 export function hucre(v) {
   if (v === null || v === undefined) return '<td class="bos">(null)</td>';
@@ -175,7 +242,14 @@ export function sekmeKur(kap, degisti) {
   if (ilk) sec(ilk);
   return { sec: (ad) => { const b = tablar().find((x) => x.dataset.sekme === ad); if (b) sec(b); } };
 }
-export const planSirasi = () => K.plan.flatMap((g) => g.dersler);
+// Kursun bölümleri: plan varsa plan günleri, yoksa derslerin "bolum" alanı (sırayla). Müfredat, "Sıradaki" ve önceki/sonraki bunu izler.
+export function bolumler() {
+  if (K.plan) return K.plan.map((g, i) => ({ ad: `Gün ${i + 1}: ${g.ad}`, konu: g.konu, dersler: g.dersler }));
+  const l = [];
+  for (const d of K.dersler) { let b = l.at(-1); if (!b || b.ad !== (d.bolum || "Dersler")) l.push((b = { ad: d.bolum || "Dersler", dersler: [] })); b.dersler.push(d.no); }
+  return l;
+}
+export const planSirasi = () => bolumler().flatMap((g) => g.dersler);
 export const karistir = (d) => { const a = [...d]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------- HR şeması: anahtarlar (birincil = PK, yabancı = FK → hedef tablo) ----------
@@ -187,7 +261,7 @@ export const HR_FK = {
 export const LAKAP = { employees: "e", departments: "d", jobs: "j", locations: "l", countries: "c", regions: "r", job_history: "jh" };
 export function semaOzetHtml() {
   return `<h2 id="modal-baslik">HR şeması</h2>
-    <p class="soluk">Sarı = birincil anahtar (PK), mor = başka tabloya bağlanan sütun (FK). Tam görünüm: <a href="#/sql/sema">Şema sayfası</a>.</p>
+    <p class="soluk">Sarı = birincil anahtar (PK), mor = başka tabloya bağlanan sütun (FK). Tam görünüm: <a href="${Y}/sema">Şema sayfası</a>.</p>
     <div class="sema-izgara">${Object.entries(K.hr).map(([t, v]) => `<div class="kart sema-tablo"><h3>${t} <span class="soluk">${LAKAP[t] ? LAKAP[t] : ""}</span></h3><ul>`
       + v.kolonlar.map((k) => `<li>${HR_PK[t]?.includes(k) ? '<span class="anahtar pk">PK</span>' : ""}${HR_FK[t]?.[k] ? `<span class="anahtar fk">FK→${HR_FK[t][k]}</span>` : ""}${k}</li>`).join("")
       + "</ul></div>").join("")}</div>`;
@@ -196,4 +270,4 @@ export const semaDugmesi = () => modalAc(semaOzetHtml());
 
 // Kursun zaman çizelgesi (her cümlenin videodaki saniyesi) — ilk istekte bir kez yüklenir
 let zamanP = null;
-export const zaman = () => (zamanP ??= fetch("kurslar/sql/zaman.json").then((r) => r.json()));
+export const zaman = () => (zamanP ??= fetch(`kurslar/${KB.id}/zaman.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));

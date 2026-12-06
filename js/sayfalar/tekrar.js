@@ -1,6 +1,6 @@
 // Tekrar (yanlış defteri): yanlış yaptığın sorular ve bilemediğin kartlar 1 → 3 → 7 → 14 → 30 gün aralıkla geri gelir.
 // Altta "Zorlandığın yerler": videoda en çok geri sardığın cümleler (yalnız bu tarayıcıdaki kayıt).
-import { K, $, durum, kacis, iki, sureYaz, vadesiGelen, defterOge, tekrarCevabi, zaman } from "../ortak.js";
+import { Y, K, $, durum, kacis, iki, sureYaz, vadesiGelen, defterOge, tekrarCevabi, zaman } from "../ortak.js";
 import { ogeKart } from "./ek.js";
 
 const TUR_AD = { test: "Mini test", sinav: "Sınav sorusu", final: "Final sorusu", hatabul: "Hatayı bul", parsons: "Satır sıralama", kart: "Konu kartı", alistirma: "Alıştırma" };
@@ -27,7 +27,7 @@ export function tekrarSayfasi(main) {
     const kap = $("#tekrar-kart");
     if (sira >= liste.length) {
       kap.innerHTML = `<div class="kart">${tumu.length ? "Bugünlük bu kadar. Sıradaki tekrarlar zamanı gelince burada olacak." : "Defterin boş. Alıştırma ve testlerde yanlış yaptığın sorular buraya gelir."}
-        <div class="dugmeler"><a class="dugme ana" href="#/sql/alistirma?tur=kart">Konu kartlarına bak</a><a class="dugme" href="#/sql/alistirma">Yeni alıştırma çöz</a></div></div>`;
+        <div class="dugmeler"><a class="dugme ana" href="${Y}/alistirma?tur=kart">Konu kartlarına bak</a><a class="dugme" href="${Y}/alistirma">Yeni alıştırma çöz</a></div></div>`;
       return;
     }
     const k = liste[sira], { tur, o } = defterOge(k);
@@ -39,7 +39,7 @@ export function tekrarSayfasi(main) {
       if (cevaplandi) return; cevaplandi = true;
       tekrarCevabi(k, dogru);
       const d = document.createElement("div"); d.className = "dugmeler";
-      d.innerHTML = `<button class="ana">Sıradaki →</button><span class="soluk">${dogru ? "Aralık uzadı." : "Yarın tekrar gelecek."}</span>`;
+      d.innerHTML = `<button class="ana">Sıradaki</button><span class="soluk">${dogru ? "Aralık uzadı." : "Yarın tekrar gelecek."}</span>`;
       d.firstChild.onclick = () => { sira++; ciz(); };
       div.appendChild(d); d.firstChild.focus();
     };
@@ -60,5 +60,5 @@ async function zorYerler(kap) {
     return { d, c, n: x.n };
   }).filter(Boolean);
   kap.innerHTML = `<h2 id="zor-baslik">Zorlandığın yerler</h2><p class="soluk">Videoda en çok geri sardığın cümleler. Bir kez daha izle, sonra o dersin alıştırmasını çöz.</p>
-    ${enCok.map(({ d, c, n }) => `<div class="zor-yer"><span class="zaman">Ders ${iki(d.no)}, ${sureYaz(c.t)}</span><a href="#/sql/ders/${d.no}?t=${Math.floor(c.t)}">${kacis(c.m)}</a><span class="soluk kucuk-yazi">${n} kez</span></div>`).join("")}`;
+    ${enCok.map(({ d, c, n }) => `<div class="zor-yer"><span class="zaman">Ders ${iki(d.no)}, ${sureYaz(c.t)}</span><a href="${Y}/ders/${d.no}?t=${Math.floor(c.t)}">${kacis(c.m)}</a><span class="soluk kucuk-yazi">${n} kez</span></div>`).join("")}`;
 }

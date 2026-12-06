@@ -1,12 +1,19 @@
 {
-  "name": "SQL Sıfırdan",
-  "short_name": "SQL Sıfırdan",
-  "description": "Oracle SQL'i sıfırdan öğreten Türkçe video kurs: dersler, alıştırmalar, SQL alanı, deneme sınavı.",
+  "name": "Sıfırdan",
+  "short_name": "Sıfırdan",
+  "description": "Türkçe video kurslar: kısa dersler, tarayıcıda alıştırma, aralıklı tekrar ve deneme sınavı.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0B1220",
-  "theme_color": "#0B1220",
+  "background_color": "#121417",
+  "theme_color": "#121417",
   "lang": "tr",
-  "icons": [{ "src": "ikon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+  "icons": [
+    {
+      "src": "ikon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
 }

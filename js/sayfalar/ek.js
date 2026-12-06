@@ -11,9 +11,9 @@ export function siralamaKart(kap, p, sayac, sec = {}) {
   const havuzIlk = karistir([...p.satirlar.map((s, i) => ({ s, i })), ...(p.celdirici ? [{ s: p.celdirici.satir, i: -1 }] : [])]);
   let havuz = [...havuzIlk], cevap = [];
   kap.innerHTML = `
-    <div class="adim-say">${kacis(sayac)}, Ders ${iki(p.ders)}${ekCozuldu("parsons", p.id) ? ' <span style="color:var(--dogru)">✓ çözüldü</span>' : ""}</div>
+    <div class="adim-say">${kacis(sayac)}, Ders ${iki(p.ders)}${ekCozuldu("parsons", p.id) ? ' <span class="cozuldu">Çözüldü</span>' : ""}</div>
     <div class="soru">${md(p.soru)}</div>
-    <p class="soluk kucuk-yazi" style="margin-top:0">Hocanın cevabının ${p.satirlar.length} satırı karışık verildi.${p.celdirici ? " Aralarında bir tuzak satır var, onu kullanma." : ""} Satıra tıkla, cevaba eklensin; cevaptaki satıra tıkla, geri gelsin.</p>
+    <p class="soluk kucuk-yazi" style="margin-top:0">Hocanın cevabının ${p.satirlar.length} satırı karışık verildi.${p.celdirici ? " Aralarında bir tuzak satır var, onu kullanma." : ""} Bir satıra tıklarsan cevaba eklenir, cevaptaki satıra tıklarsan geri döner.</p>
     <div class="parsons">
       <div><div class="kutu-baslik" id="h-havuz-${p.id}">Karışık satırlar</div><div class="satir-kutu havuz" role="group" aria-labelledby="h-havuz-${p.id}"></div></div>
       <div><div class="kutu-baslik" id="h-cevap-${p.id}">Senin sıran</div><div class="satir-kutu cevap-kutu" role="group" aria-labelledby="h-cevap-${p.id}"></div></div>
@@ -61,7 +61,7 @@ export function siralamaKart(kap, p, sayac, sec = {}) {
 
 // ---------- hatayı bul: bozuk sorgu editörde hazır; çalıştır, hatayı gör, düzelt ----------
 export function hatabulKart(kap, h, sayac, sec = {}) {
-  const ipucu = h.tur === "hata" ? "Önce olduğu gibi çalıştır: Oracle'ın mesajı yeri gösteriyor." : `Çalıştır: mesaj çıkmaz ama sonuç yanlış (${h.mesaj}). Sessiz hata, en tehlikelisi.`;
+  const ipucu = h.tur === "hata" ? "Önce olduğu gibi çalıştır: Oracle'ın mesajı yeri gösteriyor." : `Çalıştır. Mesaj çıkmaz ama sonuç yanlış (${h.mesaj}). Bu hatayı Oracle göstermez, senin fark etmen gerekir.`;
   alistirmaKart(kap, { id: h.id, soru: `İstenen: ${h.soru} Bu sorgu yanlış. Bul ve düzelt.`, ipucu, cevap: h.cevap, sirali: h.sirali, aciklama: h.aciklama },
     `${sayac}, ${h.tur === "hata" ? "hata mesajı veriyor" : "sessiz hata"}`, { ...sec, tur: "hatabul", baslangic: h.bozuk });
 }
@@ -74,7 +74,7 @@ export function finalKart(kap, f, sayac, sec = {}) {
 // ---------- konu kartı: önce kendin hatırla, sonra çevir ve dürüstçe işaretle ----------
 export function konuKart(kap, k, sayac, sec = {}) {
   kap.innerHTML = `
-    <div class="adim-say">${kacis(sayac)}${ekCozuldu("kart", k.id) ? ' <span style="color:var(--dogru)">✓ bildin</span>' : ""}</div>
+    <div class="adim-say">${kacis(sayac)}${ekCozuldu("kart", k.id) ? ' <span class="cozuldu">Bildin</span>' : ""}</div>
     <button class="kart-cevir" aria-live="polite"><span><span class="konu">${kacis(k.konu)}</span>${md(k.on)}</span></button>
     <div class="dugmeler"><span class="soluk kucuk-yazi">Önce cevabı aklından söyle, sonra karta tıkla.</span></div>`;
   const kart = $(".kart-cevir", kap);

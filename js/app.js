@@ -1,5 +1,7 @@
-// Uygulama: adres çubuğu yönlendirici (#/sql/ders/5) + üst kısım (ilerleme çizgisi, odak sayacı, arama, tekrar rozeti, tema)
-import { K, $, $$, durum, vadesiGelen, iki, bildir } from "./ortak.js";
+// Uygulama: adres çubuğu yönlendirici + üst kısım (kurs menüsü, arama, odak sayacı, tema, kurs sekmeleri, ilerleme).
+// Adresler: #/ (ana sayfa), #/ogrenim, #/hakkinda, #/aktar?v=…, #/<kurs> (kurs sayfası), #/<kurs>/ders/5, #/<kurs>/bugun,
+// #/<kurs>/plan|alistirma|tekrar|sinav|alan|sema|kopya|ara|bildirimler. Kursun özelliği yoksa o sekme de yok.
+import { SITE, KATALOG, K, KB, Y, $, $$, durum, vadesiGelen, iki, bildir, kacis, kursAc, sonKurs, durumOku } from "./ortak.js";
 import { anaSayfa } from "./sayfalar/ana.js";
 import { planSayfasi } from "./sayfalar/plan.js";
 import { dersListesi, dersSayfasi } from "./sayfalar/ders.js";
@@ -11,85 +13,182 @@ import { semaSayfasi } from "./sayfalar/sema.js";
 import { kopyaSayfasi } from "./sayfalar/kopya.js";
 import { aramaSayfasi } from "./sayfalar/ara.js";
 import { bildirimSayfasi, hakkindaSayfasi, aktarSayfasi } from "./sayfalar/bildirimler.js";
+import { siteAnaSayfa, ogrenimSayfasi } from "./sayfalar/site.js";
 
 let temizle = null;   // açık sayfanın kapanış işi (ör. video zamanlayıcısı)
-const BASLIK = "SQL Sıfırdan";
+
+// Kursun sekmeleri: özelliğe göre. "yol" adresin ikinci parçası ("" = kurs sayfası).
+const SEKMELER = [
+  { yol: "", ad: "Genel bakış" },
+  { yol: "bugun", ad: "Bugün", ozellik: "plan" },
+  { yol: "plan", ad: "Plan", ozellik: "plan" },
+  { yol: "alistirma", ad: "Alıştırma" },
+  { yol: "tekrar", ad: "Tekrar" },
+  { yol: "sinav", ad: "Deneme sınavı", ozellik: "sinav" },
+  { yol: "alan", ad: "SQL Alanı", ozellik: "sql" },
+  { yol: "sema", ad: "Şema", ozellik: "sql" },
+  { yol: "kopya", ad: "Kopya kağıdı", ozellik: "kopya" },
+];
+const sekmeVar = (s) => !s.ozellik || !!KB?.ozellik?.[s.ozellik];
+
+// Kurs sayfaları: yol → [başlık, çizici]. Çizici temizlik işini (ya da null) döndürür.
+const KURS_SAYFALARI = {
+  bugun: ["Bugün", (m) => anaSayfa(m)],
+  plan: ["Plan", (m) => planSayfasi(m)],
+  alistirma: ["Alıştırma", (m, q) => alistirmaSayfasi(m, q)],
+  tekrar: ["Tekrar", (m) => tekrarSayfasi(m)],
+  alan: ["SQL Alanı", (m, q) => alanSayfasi(m, q)],
+  sinav: ["Deneme sınavı", (m) => sinavSayfasi(m)],
+  sema: ["Şema", (m) => semaSayfasi(m)],
+  kopya: ["Kopya kağıdı", (m) => kopyaSayfasi(m)],
+  ara: ["Arama", (m, q) => aramaSayfasi(m, q.get("q") || "")],
+  bildirimler: ["Hata bildirimleri", (m) => bildirimSayfasi(m)],
+};
 
 function yolCoz() {
   const [yol, sorgu = ""] = location.hash.replace(/^#/, "").split("?");
-  const p = yol.split("/").filter(Boolean);
-  return { p, q: new URLSearchParams(sorgu) };
+  return { p: yol.split("/").filter(Boolean), q: new URLSearchParams(sorgu) };
 }
+
+const bulunamadi = (main) => {
+  main.innerHTML = `<div class="kart bos-sayfa"><h1>Sayfa bulunamadı</h1><p class="soluk">Bu adreste bir sayfa yok. Bağlantı eski olabilir.</p>
+    <a class="dugme ana" href="#/">Ana sayfaya dön</a></div>`;
+  return null;
+};
 
 async function yonlendir() {
   if (temizle) { try { temizle(); } catch (_) {} temizle = null; }
+  acilirlariKapat();
   document.body.classList.remove("odak-modu", "oynatici-sayfa", "mufredat-kapali");
   const { p, q } = yolCoz();
   const main = $("#icerik");
-  let aktif = "", ad = "";
-  if (!p.length) { aktif = "ana"; temizle = anaSayfa(main); }
-  else if (p[0] === "sql" && p[1] === "ders" && p[2] !== undefined) { aktif = "sql"; ad = `Ders ${iki(+p[2] || 0)}`; temizle = await dersSayfasi(main, +p[2], +(q.get("t") || 0) || 0); }
-  else if (p[0] === "sql" && !p[1]) { aktif = "sql"; ad = "Kurs"; temizle = dersListesi(main); }
-  else if (p[1] === "plan") { aktif = "plan"; ad = "Plan"; temizle = planSayfasi(main); }
-  else if (p[1] === "alistirma") { aktif = "alistirma"; ad = "Alıştırma"; temizle = alistirmaSayfasi(main, q); }
-  else if (p[1] === "tekrar") { aktif = "tekrar"; ad = "Tekrar"; temizle = tekrarSayfasi(main); }
-  else if (p[1] === "alan") { aktif = "alan"; ad = "SQL Alanı"; temizle = alanSayfasi(main, q); }
-  else if (p[1] === "sinav") { aktif = "sinav"; ad = "Deneme sınavı"; temizle = sinavSayfasi(main); }
-  else if (p[1] === "sema") { aktif = "sema"; ad = "Şema"; temizle = semaSayfasi(main); }
-  else if (p[1] === "kopya") { aktif = "kopya"; ad = "Kopya kağıdı"; temizle = await kopyaSayfasi(main); }
-  else if (p[1] === "ara") { ad = "Arama"; temizle = await aramaSayfasi(main, q.get("q") || ""); }
-  else if (p[0] === "bildirimler") { ad = "Hata bildirimleri"; temizle = bildirimSayfasi(main); }
-  else if (p[0] === "aktar") { ad = "İlerlemeyi taşı"; temizle = await aktarSayfasi(main, q.get("v") || ""); }
-  else if (p[0] === "hakkinda") { ad = "Hakkında"; temizle = hakkindaSayfasi(main); }
-  else { aktif = "ana"; temizle = anaSayfa(main); }
-  document.title = ad ? `${ad} · ${BASLIK}` : BASLIK;
-  $$("#sekmeler a").forEach((a) => { const on = a.dataset.yol === aktif; a.classList.toggle("aktif", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  let ad = "", aktif = null;   // aktif: kurs sekmesinin yolu; null = sekmesi olmayan sayfa
+  try {
+    if (!p.length) { temizle = await siteAnaSayfa(main); }
+    else if (p[0] === "ogrenim") { ad = "Öğrenim içeriğim"; temizle = await ogrenimSayfasi(main); }
+    else if (p[0] === "hakkinda") { if (!KB) await kursAc(sonKurs()); ad = "Hakkında"; temizle = hakkindaSayfasi(main); }
+    else if (p[0] === "aktar") { ad = "İlerlemeyi taşı"; temizle = await aktarSayfasi(main, q.get("v") || ""); }
+    else if (p[0] === "bildirimler") { location.replace(`#/${KB?.id || sonKurs()}/bildirimler`); return; }   // eski adres
+    else if (KATALOG.some((k) => k.id === p[0])) {
+      if (KB?.id !== p[0]) {
+        main.innerHTML = '<p class="soluk yukleniyor">Kurs açılıyor…</p>';
+        // çubuk veri gelmeden yerini alsın: sonradan açılınca sayfa aşağı kaymasın
+        $("#kurs-cubuk").hidden = false; $("#kurs-cubuk-ad").textContent = KATALOG.find((k) => k.id === p[0]).ad;
+      }
+      await kursAc(p[0]);
+      const s = SEKMELER.find((x) => x.yol === (p[1] || ""));
+      if (!p[1]) { aktif = ""; ad = "Genel bakış"; temizle = dersListesi(main); }
+      else if (p[1] === "ders" && p[2] !== undefined) { ad = `Ders ${iki(+p[2] || 0)}`; temizle = await dersSayfasi(main, +p[2], +(q.get("t") || 0) || 0); }
+      else if (KURS_SAYFALARI[p[1]] && (!s || sekmeVar(s))) { aktif = s ? s.yol : null; ad = KURS_SAYFALARI[p[1]][0]; temizle = await KURS_SAYFALARI[p[1]][1](main, q); }
+      else temizle = bulunamadi(main);
+    }
+    else temizle = bulunamadi(main);
+  } catch (e) {
+    main.innerHTML = `<div class="kart bos-sayfa"><h1>Sayfa açılamadı</h1><div class="mesaj hata">${kacis(e.message || e)}</div><button class="ana" id="yeniden">Yeniden dene</button></div>`;
+    $("#yeniden").onclick = yonlendir;
+  }
+  const kursta = !!KB && p[0] === KB.id;
+  document.title = [ad, kursta ? KB.ad : "", SITE.ad].filter(Boolean).join(", ");
+  kursCubugu(kursta, aktif);
+  $$("[data-site]").forEach((a) => { const on = a.dataset.site === (p[0] || ""); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   if (!(p[1] === "ders" && q.get("t"))) window.scrollTo(0, 0);
   main.focus({ preventScroll: true });
 }
 
-function ustGuncelle() {
-  const n = K.dersler.filter((d) => durum.izlendi[d.id]).length;
-  const a = Object.keys(durum.alistirma).length;
-  const oran = 100 * (n / K.dersler.length * 0.6 + a / K.alistirmalar.length * 0.4);
-  $("#ilerleme-cubuk").style.width = `${oran}%`;
-  $(".genel-cubuk").title = `${n}/${K.dersler.length} ders, ${a}/${K.alistirmalar.length} alıştırma`;
-  const v = vadesiGelen().length;
-  $("#tekrar-rozet").hidden = !v; $("#tekrar-rozet").textContent = v;
+// ---------- kurs çubuğu (ikinci satır): kurs adı, sekmeler, ilerleme halkası ----------
+function kursCubugu(goster, aktif) {
+  $("#kurs-cubuk").hidden = !goster;
+  $("#arama-kutu").placeholder = goster ? `${KB.ad} içinde ara` : "Derslerde ara";
+  if (!goster) return;
+  $("#kurs-cubuk-ad").textContent = KB.ad; $("#kurs-cubuk-ad").href = Y;
+  const nav = $("#sekmeler");
+  if (nav.dataset.kurs !== KB.id) {
+    nav.dataset.kurs = KB.id;
+    nav.innerHTML = SEKMELER.filter(sekmeVar).map((s) => `<a href="${Y}${s.yol ? "/" + s.yol : ""}" data-yol="${s.yol}">${s.ad}${s.yol === "tekrar" ? '<span class="rozet" id="tekrar-rozet" hidden></span>' : ""}</a>`).join("");
+  }
+  $$("a", nav).forEach((a) => { const on = a.dataset.yol === aktif; a.classList.toggle("aktif", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  ustGuncelle();
 }
 
-// ---------- odak sayacı (25 dk çalış / 5 dk mola; "sadece 10 dakika" için kısa blok) ----------
+function ustGuncelle() {
+  if (!KB || !K) return;
+  const n = K.dersler.filter((d) => durum.izlendi[d.id]).length, oran = n / K.dersler.length;
+  $("#ilerleme-yazi").textContent = `${n}/${K.dersler.length} ders`;
+  $("#kurs-ilerleme").title = `İlerlemen: %${Math.round(oran * 100)}`;
+  $("#halka-dolu").style.strokeDasharray = `${(oran * 94.25).toFixed(2)} 94.25`;
+  const r = $("#tekrar-rozet"), v = vadesiGelen().length;
+  if (r) { r.hidden = !v; r.textContent = v; r.title = `${v} soru tekrar bekliyor`; }
+}
+
+// ---------- açılır paneller (Kurslar, odak sayacı, mobil menü) ----------
+const acilirlar = [];
+function acilirKur(btn, panel, doldur) {
+  acilirlar.push([btn, panel]);
+  btn.addEventListener("click", () => {
+    const ac = btn.getAttribute("aria-expanded") !== "true";
+    acilirlariKapat();
+    if (!ac) return;
+    doldur?.(panel);
+    btn.setAttribute("aria-expanded", "true"); panel.hidden = false;
+  });
+}
+function acilirlariKapat(odakla) {
+  for (const [b, p] of acilirlar) if (!p.hidden) { p.hidden = true; b.setAttribute("aria-expanded", "false"); if (odakla) b.focus(); }
+}
+document.addEventListener("click", (e) => { if (!acilirlar.some(([b, p]) => b.contains(e.target) || p.contains(e.target))) acilirlariKapat(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && acilirlar.some(([, p]) => !p.hidden)) acilirlariKapat(true); });
+
+const kursIlerleme = (k) => Math.round(100 * Object.keys(durumOku(k.id).izlendi).length / (k.sayilar.ders || 1));
+acilirKur($("#kurslar-btn"), $("#kurslar-panel"), (panel) => {
+  panel.innerHTML = `<p class="acilir-baslik">Kurslar</p><ul class="kurs-menu">${KATALOG.map((k) => { const o = kursIlerleme(k); return `<li><a href="#/${k.id}">
+    <span class="km-ad">${kacis(k.ad)}</span><span class="km-alt">${kacis(k.alt)}, ${k.sayilar.ders} ders</span>
+    ${o ? `<span class="km-ilerleme" title="%${o} tamamlandı"><span style="width:${o}%"></span></span>` : ""}</a></li>`; }).join("")}</ul>`;
+});
+acilirKur($("#odak-ac"), $("#odak"));
+acilirKur($("#menu-btn"), $("#mobil-panel"), (panel) => {
+  panel.innerHTML = `<nav aria-label="Menü"><p class="acilir-baslik">Kurslar</p><ul>${KATALOG.map((k) => `<li><a href="#/${k.id}">${kacis(k.ad)}</a></li>`).join("")}</ul>
+    <ul class="ayrac"><li><a href="#/ogrenim">Öğrenim içeriğim</a></li><li><a href="#/bildirimler">Hata bildirimlerin</a></li><li><a href="#/hakkinda">Hakkında ve yedek</a></li></ul></nav>`;
+});
+for (const id of ["#mobil-panel", "#kurslar-panel"]) $(id).addEventListener("click", (e) => { if (e.target.closest("a")) acilirlariKapat(); });
+
+// ---------- odak sayacı (25 dk çalış / 5 dk mola; "10 dakika" kısa blok) ----------
 // alert() yok: sayfayı kilitlemeden üstte şerit + sekme başlığı.
 const odak = (() => {
-  let kalan = 25 * 60, mola = false, z = null, blok = 25;
-  const kutu = $("#odak"), serit = $("#odak-serit");
+  let kalan = 25 * 60, mola = false, z = null, blok = 25, eskiBaslik = "";
+  const dugme = $("#odak-ac"), serit = $("#odak-serit");
   const yaz = () => {
     const m = `${iki(Math.floor(kalan / 60))}:${iki(kalan % 60)}`;
     $("#odak-sure").textContent = m;
-    kutu.classList.toggle("calisiyor", !!z && !mola); kutu.classList.toggle("mola", !!z && mola);
-    if (z) document.title = `${mola ? "Mola" : "Odak"} ${m} · ${BASLIK}`;
+    dugme.classList.toggle("calisiyor", !!z && !mola); dugme.classList.toggle("mola", !!z && mola);
+    dugme.setAttribute("aria-label", z ? `Odak sayacı: ${mola ? "mola" : "çalışma"}, ${m} kaldı` : "Odak sayacı");
+    if (z) document.title = `${mola ? "Mola" : "Odak"} ${m}`;
+    else if (eskiBaslik) { document.title = eskiBaslik; eskiBaslik = ""; }
   };
-  const seritGoster = (metin, dugme, fn) => {
+  const seritGoster = (metin, yazi, fn) => {
     serit.textContent = metin; serit.hidden = false;
-    if (dugme) { const b = document.createElement("button"); b.className = "kucuk"; b.textContent = dugme; b.onclick = () => { serit.hidden = true; fn(); }; serit.appendChild(b); }
+    if (yazi) { const b = document.createElement("button"); b.className = "kucuk"; b.textContent = yazi; b.onclick = () => { serit.hidden = true; fn(); }; serit.appendChild(b); }
   };
-  const dur = () => { clearInterval(z); z = null; $("#odak-btn").textContent = "Devam"; yaz(); };
+  const dur = () => { clearInterval(z); z = null; $("#odak-btn").textContent = "Devam et"; yaz(); };
   const basla = () => {
     serit.hidden = true;
+    if (!z && !eskiBaslik) eskiBaslik = document.title;
     $("#odak-btn").textContent = "Duraklat";
+    clearInterval(z);
     z = setInterval(() => {
       if (--kalan > 0) return yaz();
       clearInterval(z); z = null;
-      if (!mola) { mola = true; kalan = 5 * 60; seritGoster(`${blok} dakika bitti. 5 dakika mola: kalk, su iç, ekrandan uzaklaş.`, "Molayı başlat", basla); }
+      if (!mola) { mola = true; kalan = 5 * 60; seritGoster(`${blok} dakika bitti. 5 dakika mola ver: kalk, su iç, ekrandan uzaklaş.`, "Molayı başlat", basla); }
       else { mola = false; blok = 25; kalan = 25 * 60; seritGoster("Mola bitti. Sıradaki 25 dakika hazır.", "Başla", basla); }
-      $("#odak-btn").textContent = "Başlat"; yaz(); document.title = BASLIK;
+      $("#odak-btn").textContent = "Başlat"; yaz();
     }, 1000);
     yaz();
   };
+  const kisa = (dk) => { clearInterval(z); z = null; mola = false; blok = dk; kalan = dk * 60; basla(); bildir(`${dk} dakikalık sayaç başladı. Bitince istersen bırakabilirsin.`); };
   $("#odak-btn").onclick = () => (z ? dur() : basla());
-  $("#odak-sifirla").onclick = () => { clearInterval(z); z = null; mola = false; blok = 25; kalan = 25 * 60; serit.hidden = true; $("#odak-btn").textContent = "Başlat"; yaz(); document.title = BASLIK; };
+  $("#odak-sifirla").onclick = () => { clearInterval(z); z = null; mola = false; blok = 25; kalan = 25 * 60; serit.hidden = true; $("#odak-btn").textContent = "Başlat"; yaz(); };
+  $("#odak-on").onclick = () => kisa(10);
   yaz();
-  return { kisa(dk) { clearInterval(z); z = null; mola = false; blok = dk; kalan = dk * 60; basla(); bildir(`${dk} dakikalık sayaç başladı. Bitince istersen bırakabilirsin.`); } };
+  return { kisa };
 })();
 document.addEventListener("odak-baslat", (e) => odak.kisa(e.detail || 10));
 
@@ -100,13 +199,23 @@ $("#tema-btn").onclick = () => {
   try { localStorage.setItem("dersSitesi:tema", t); } catch (_) {}
 };
 
-$("#arama-form").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#arama-kutu").value.trim().slice(0, 80); if (q) location.hash = `#/sql/ara?q=${encodeURIComponent(q)}`; });
+// ---------- arama: açık kursta (kurs dışındaysan son açtığın kursta) ----------
+$("#arama-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = $("#arama-kutu").value.trim().slice(0, 80);
+  if (q) location.hash = `#/${KB?.id || sonKurs()}/ara?q=${encodeURIComponent(q)}`;
+});
+
+// ---------- site adı ve alt bilgi (katalogdan) ----------
+$("#site-ad").textContent = SITE.ad;
+$("#site-aciklama").textContent = SITE.aciklama;
+$("#alt-kurs-liste").innerHTML = KATALOG.map((k) => `<li><a href="#/${k.id}">${kacis(k.ad)}</a></li>`).join("");
+
 document.addEventListener("durum", ustGuncelle);
 window.addEventListener("hashchange", yonlendir);
-ustGuncelle();
 yonlendir();
 
-// Üst çubuğun gerçek yüksekliği → CSS (yapışkan müfredat paneli bunun altından başlar)
+// Üst kısmın gerçek yüksekliği → CSS (yapışkan müfredat paneli bunun altından başlar)
 const ustH = () => document.documentElement.style.setProperty("--ust-h", `${$("header").offsetHeight}px`);
 new ResizeObserver(ustH).observe($("header")); ustH();
 

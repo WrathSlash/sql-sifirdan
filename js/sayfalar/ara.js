@@ -1,5 +1,5 @@
 // Arama: bütün derslerin dökümünde (her cümle videodaki saniyesiyle) "bu konu nerede anlatılmıştı?" → tıkla, video o saniyede açılsın
-import { K, $, kacis, iki, sureYaz, zaman, sadelestir } from "../ortak.js";
+import { Y, K, KB, $, kacis, iki, sureYaz, zaman, sadelestir } from "../ortak.js";
 
 export async function aramaSayfasi(main, q) {
   $("#arama-kutu").value = q;
@@ -27,7 +27,7 @@ export async function aramaSayfasi(main, q) {
     return h;
   };
   main.innerHTML = `<h1>Arama: "${kacis(q)}"</h1>
-    <p class="soluk">${sonuc.length ? `${new Set(sonuc.map((x) => x.d.no)).size} derste ${sonuc.length} yerde geçiyor. Tıkla: video o saniyeden açılır.` : "Hiçbir derste bulunamadı. Daha kısa ya da farklı bir kelime dene (ör. JOIN, NULL, ortalama)."}</p>
-    <div class="arama-sonuc">${goster.map(({ d, c }) => `<a href="#/sql/ders/${d.no}?t=${Math.floor(c.t)}"><div>${vurgula(c.m)}</div><div class="yer">Ders ${iki(d.no)} · ${kacis(d.baslik)} · ${sureYaz(c.t)}</div></a>`).join("")}</div>`;
+    <p class="soluk">${sonuc.length ? `${new Set(sonuc.map((x) => x.d.no)).size} derste ${sonuc.length} yerde geçiyor. Tıkla: video o saniyeden açılır.` : `Hiçbir derste bulunamadı. Daha kısa ya da farklı bir kelime dene${KB.arama_ornek ? ` (ör. ${kacis(KB.arama_ornek)})` : ""}.`}</p>
+    <div class="arama-sonuc">${goster.map(({ d, c }) => `<a href="${Y}/ders/${d.no}?t=${Math.floor(c.t)}"><div>${vurgula(c.m)}</div><div class="yer">Ders ${iki(d.no)}, ${kacis(d.baslik)}<span class="zaman">${sureYaz(c.t)}</span></div></a>`).join("")}</div>`;
   return null;
 }

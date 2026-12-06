@@ -1,28 +1,31 @@
 // Kurs sayfası (tanıtım + müfredat) ve ders oynatıcısı (video solda, müfredat sağda, sekmeler altta).
 // Oynatıcı: Bunny Stream (player.js) önce, YouTube yedek. Döküm, bölümler, "dur ve dene" otomatik durdurma, mini testler,
 // alıştırmalar, zaman damgalı notlar, hata bildir, geri sarma kaydı ("zorlandığın yerler").
-import { K, $, $$, durum, kaydet, kacis, md, dersAdi, sureYaz, zaman, bildir, modalAc, modalKapat, iki, isaretle, dk, sekmeKur, planSirasi, dersNo, planGunu } from "../ortak.js";
+import { Y, K, KB, $, $$, durum, kaydet, kacis, md, dersAdi, sureYaz, zaman, bildir, modalAc, modalKapat, iki, isaretle, dk, sekmeKur, planSirasi, dersNo, bolumler } from "../ortak.js";
 import { alistirmaKart, testKart } from "./alistirma.js";
 import { siradakiDers } from "./ana.js";
 
 // ---------- müfredat (kurs sayfası ve oynatıcı yan paneli aynı bileşeni kullanır) ----------
-// Bölümler = 7 günlük planın günleri; "Sıradaki" düğmesiyle aynı sıra.
+// Bölümler = plan günleri (plan yoksa derslerin bölümü); "Sıradaki" düğmesiyle aynı sıra.
+const VIDEO_IKON = '<svg class="ikon kucuk-ikon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z" class="dolu"/></svg>';
 function mufredatHtml(aktifNo, onek) {
-  const acikGun = aktifNo === null ? planGunu() : K.plan.findIndex((g) => g.dersler.includes(aktifNo));
-  return `<div class="mufredat">${K.plan.map((g, gi) => {
+  const B = bolumler();
+  let acikGun = aktifNo === null ? B.findIndex((g) => g.dersler.some((n) => !durum.izlendi[dersNo(n)?.id])) : B.findIndex((g) => g.dersler.includes(aktifNo));
+  if (acikGun < 0) acikGun = B.length - 1;
+  return `<div class="mufredat">${B.map((g, gi) => {
     const ds = g.dersler.map(dersNo), biten = ds.filter((d) => durum.izlendi[d.id]).length;
     const sure = ds.reduce((t, d) => t + dk(d.sure), 0);
     return `<details ${gi === acikGun ? "open" : ""}>
-      <summary><span class="gun-ad">Gün ${gi + 1}: ${kacis(g.ad)}</span><span class="ok" aria-hidden="true"></span>
-        <span class="gun-ust">${biten}/${ds.length} ders bitti, ${sure} dk</span>
+      <summary><span class="gun-ad">${kacis(g.ad)}</span><span class="ok" aria-hidden="true"></span>
+        <span class="gun-ust">${biten}/${ds.length} ders bitti, ${sure} dakika</span>
         <span class="gun-cubuk" aria-hidden="true"><div style="width:${Math.round(100 * biten / ds.length)}%"></div></span></summary>
       <ol>${ds.map((d) => {
         const bitti = !!durum.izlendi[d.id], k = durum.konum[d.id] || 0;
-        const al = K.alistirmalar.filter((a) => a.ders === d.no).length;
+        const al = (K.alistirmalar || []).filter((a) => a.ders === d.no).length;
         return `<li class="${bitti ? "bitti" : ""}${d.no === aktifNo ? " simdi" : ""}">
           <input type="checkbox" id="${onek}-${d.no}" data-bitir="${d.no}" ${bitti ? "checked" : ""} aria-label="${kacis(d.baslik)}: bitti olarak işaretle">
-          <a href="#/sql/ders/${d.no}" ${d.no === aktifNo ? 'aria-current="page"' : ""}><span class="d-no">${iki(d.no)}</span><span class="d-ad">${kacis(d.baslik)}</span>
-            <span class="d-alt"><span>▶ ${dk(d.sure)} dk</span>${al ? `<span>${al} alıştırma</span>` : ""}${!bitti && k > 5 ? `<span class="yarim">${sureYaz(k)}'da kaldın</span>` : ""}</span></a></li>`;
+          <a href="${Y}/ders/${d.no}" ${d.no === aktifNo ? 'aria-current="page"' : ""}><span class="d-no">${iki(d.no)}</span><span class="d-ad">${kacis(d.baslik)}</span>
+            <span class="d-alt"><span>${VIDEO_IKON}${dk(d.sure)} dk</span>${al ? `<span>${al} alıştırma</span>` : ""}${!bitti && k > 5 ? `<span class="yarim">${sureYaz(k)}'da kaldın</span>` : ""}</span></a></li>`;
       }).join("")}</ol></details>`;
   }).join("")}</div>`;
 }
@@ -38,23 +41,25 @@ function mufredatBagla(kap, degisti) {
   });
 }
 
-// ---------- kurs sayfası (#/sql) ----------
+// ---------- kurs sayfası (#/<kurs>) ----------
 export function dersListesi(main) {
   const n = K.dersler.length, biten = K.dersler.filter((d) => durum.izlendi[d.id]).length;
   const saat = K.dersler.reduce((t, d) => t + (d.sure || 0), 0) / 3600;
   const oran = Math.round(100 * biten / n);
   const s = siradakiDers(), k = durum.konum[s.id] || 0;
-  const link = `#/sql/ders/${s.no}${k > 5 ? `?t=${Math.floor(k)}` : ""}`;
-  const ek = (K.parsons?.length || 0) + (K.hatabul?.length || 0) + (K.final?.length || 0);
+  const link = `${Y}/ders/${s.no}${k > 5 ? `?t=${Math.floor(k)}` : ""}`;
+  const ek = (K.parsons?.length || 0) + (K.hatabul?.length || 0) + (K.final?.length || 0), B = bolumler();
+  const yanLink = [[`${Y}/alistirma`, "Alıştırmalar", K.alistirmalar?.length], [`${Y}/alistirma?tur=final`, "Final soruları", K.final?.length],
+    [`${Y}/tekrar`, "Tekrar ve kartlar", 1], [`${Y}/sinav`, "Deneme sınavı", KB.ozellik?.sinav]].filter((x) => x[2]);
   main.innerHTML = `
     <section class="kurs-ust" aria-labelledby="kurs-ad"><div class="ic">
       <div>
-        <div class="yol">Oracle SQL, HR şeması</div>
-        <h1 id="kurs-ad">SQL Sıfırdan</h1>
-        <p class="ozet">Hiç SQL bilmeden başlayıp finalde sorgu yazacak hâle gel. Her ders tek konu, her sonuç gerçek HR verisinden, hocanın yazım kalıbıyla.</p>
+        <div class="yol">${kacis(KB.alt)}</div>
+        <h1 id="kurs-ad">${kacis(KB.ad)}</h1>
+        <p class="ozet">${kacis(KB.ozet)}</p>
         <ul class="kurs-bilgi">
           <li><b>${n}</b> ders</li><li><b>${saat.toLocaleString("tr-TR", { maximumFractionDigits: 1 })}</b> saat video</li>
-          <li><b>${K.alistirmalar.length + ek}</b> alıştırma</li><li><b>${K.testler.length}</b> mini test</li><li>7 günlük plan</li>
+          ${(K.alistirmalar?.length || 0) + ek ? `<li><b>${(K.alistirmalar?.length || 0) + ek}</b> alıştırma</li>` : ""}${K.testler?.length ? `<li><b>${K.testler.length}</b> mini test</li>` : ""}${K.plan ? `<li>${K.plan.length} günlük plan</li>` : ""}
         </ul>
       </div>
       <div class="devam-kart">
@@ -67,17 +72,16 @@ export function dersListesi(main) {
     <div class="kurs-govde">
       <div>
         <h2>Neler öğreneceksin</h2>
-        <ul class="ogrenecek">${K.plan.map((g) => `<li>${kacis(g.konu)}</li>`).join("")}</ul>
+        <ul class="ogrenecek">${B.map((g) => `<li>${kacis(g.konu || g.ad)}</li>`).join("")}</ul>
         <div class="icerik-bas"><h2 style="margin:0">Kurs içeriği</h2>
-          <p>${K.plan.length} gün, ${n} ders, toplam ${Math.round(saat * 60)} dk <button class="kucuk sade" id="hepsini-ac">Hepsini aç</button></p></div>
+          <p>${B.length} ${K.plan ? "gün" : "bölüm"}, ${n} ders, toplam ${Math.round(saat * 60)} dakika <button class="kucuk sade" id="hepsini-ac">Hepsini aç</button></p></div>
         <div id="kurs-mufredat">${mufredatHtml(null, "km")}</div>
       </div>
       <aside class="kurs-yan" aria-label="Kısayollar">
         <div class="kart"><h3>Ders dışında</h3>
           <p class="soluk kucuk-yazi" style="margin-top:0">Videoyu izledikten sonra pekiştirmek için.</p>
           <div class="dugmeler" style="flex-direction:column;align-items:stretch">
-            <a class="dugme" href="#/sql/alistirma">Alıştırmalar</a><a class="dugme" href="#/sql/alistirma?tur=final">Final soruları</a>
-            <a class="dugme" href="#/sql/tekrar">Tekrar ve kartlar</a><a class="dugme" href="#/sql/sinav">Deneme sınavı</a></div></div>
+            ${yanLink.map(([h, a]) => `<a class="dugme" href="${h}">${a}</a>`).join("")}</div></div>
       </aside>
     </div>`;
   mufredatBagla($("#kurs-mufredat"), () => dersListesi(main));
@@ -140,12 +144,12 @@ const sekme = (ad, yazi, say, ekSinif = "") => `<button role="tab" id="sk-${ad}"
 
 export async function dersSayfasi(main, no, baslangic) {
   const d = K.dersler.find((x) => x.no === no);
-  if (!d) { main.innerHTML = `<div class="kart" style="margin:30px">Ders bulunamadı. <a href="#/sql">Kurs sayfası</a></div>`; return null; }
+  if (!d) { main.innerHTML = `<div class="kart" style="margin:30px">Ders bulunamadı. <a href="${Y}">Kurs sayfası</a></div>`; return null; }
   durum.sonDers = no; kaydet();
   document.body.classList.add("oynatici-sayfa");
   const Z = (await zaman())[`ders${iki(no)}`] || { cumleler: [], bolumler: [], sure: d.sure || 0 };
-  const alist = K.alistirmalar.filter((a) => a.ders === no);
-  const testler = K.testler.filter((t) => t.ders === no);
+  const alist = (K.alistirmalar || []).filter((a) => a.ders === no);
+  const testler = (K.testler || []).filter((t) => t.ders === no);
   const notlar = (durum.notlar[d.id] ||= []);
   // "dur ve dene" duraklama noktaları: alıştırmanın sahnesindeki "Videoyu durdur ve yaz." cümlesinin sonu
   const durlar = alist.map((a) => {
@@ -157,7 +161,7 @@ export async function dersSayfasi(main, no, baslangic) {
   const sira = planSirasi(), si = sira.indexOf(no);
   const onceki = si > 0 ? dersNo(sira[si - 1]) : null;
   const sonraki = si >= 0 && si < sira.length - 1 ? dersNo(sira[si + 1]) : null;
-  const gi = K.plan.findIndex((g) => g.dersler.includes(no));
+  const bolum = bolumler().find((g) => g.dersler.includes(no));
 
   main.innerHTML = `
     <div class="oyn-duzen">
@@ -171,10 +175,10 @@ export async function dersSayfasi(main, no, baslangic) {
           <span style="flex:1"></span>
           <button class="kucuk sade" id="odak-modu" title="Menüyü ve müfredatı gizler (O)">Odak modu</button>
           <button class="kucuk sade" id="hata-bildir" title="Videonun bu anında bir sorun mu var?">Hata bildir</button>
-          <button class="kucuk ${durum.izlendi[d.id] ? "" : "yesil"}" id="bitti-btn">${durum.izlendi[d.id] ? "✓ Bitti (geri al)" : "Bu dersi bitirdim"}</button>
+          <button class="kucuk ${durum.izlendi[d.id] ? "" : "yesil"}" id="bitti-btn">${durum.izlendi[d.id] ? "Tamamlandı, geri al" : "Tamamlandı olarak işaretle"}</button>
         </div>
         <div class="oyn-icerik">
-          <div class="yol">Gün ${gi + 1}: ${kacis(K.plan[gi]?.ad || "")}, ${dersAdi(no)}</div>
+          <div class="yol"><a href="${Y}">${kacis(KB.ad)}</a><span aria-hidden="true">/</span>${kacis(bolum?.ad || "")}<span aria-hidden="true">/</span>${dersAdi(no)}</div>
           <h1>${kacis(d.baslik)}</h1>
           <p class="ders-alt">${kacis(d.alt)}</p>
           <div id="dur-alan"></div>
@@ -200,9 +204,9 @@ export async function dersSayfasi(main, no, baslangic) {
           </div>
           <div role="tabpanel" id="sp-icerik" aria-labelledby="sk-icerik" hidden><div id="dar-mufredat">${mufredatHtml(no, "dm")}</div></div>
           <div class="ders-gecis">
-            ${onceki ? `<a class="dugme" href="#/sql/ders/${onceki.no}">Önceki: ${dersAdi(onceki.no)}</a>` : ""}
+            ${onceki ? `<a class="dugme" href="${Y}/ders/${onceki.no}">Önceki: ${dersAdi(onceki.no)}</a>` : ""}
             <span class="bosluk-esnek"></span>
-            ${sonraki ? `<a class="dugme ana" href="#/sql/ders/${sonraki.no}">Sıradaki: ${kacis(sonraki.baslik)}</a>` : `<a class="dugme ana" href="#/sql/sinav">Deneme sınavına geç</a>`}
+            ${sonraki ? `<a class="dugme ana" href="${Y}/ders/${sonraki.no}">Sıradaki: ${kacis(sonraki.baslik)}</a>` : KB.ozellik?.sinav ? `<a class="dugme ana" href="${Y}/sinav">Deneme sınavına geç</a>` : `<a class="dugme ana" href="${Y}">Kurs sayfasına dön</a>`}
           </div>
         </div>
       </div>
@@ -213,7 +217,7 @@ export async function dersSayfasi(main, no, baslangic) {
     </div>
     <button class="kucuk mufredat-ac" id="mufredat-ac" hidden>Kurs içeriği</button>`;
 
-  const bittiYaz = () => { const b = $("#bitti-btn"); b.textContent = durum.izlendi[d.id] ? "✓ Bitti (geri al)" : "Bu dersi bitirdim"; b.className = `kucuk ${durum.izlendi[d.id] ? "" : "yesil"}`; };
+  const bittiYaz = () => { const b = $("#bitti-btn"); b.textContent = durum.izlendi[d.id] ? "Tamamlandı, geri al" : "Tamamlandı olarak işaretle"; b.className = `kucuk ${durum.izlendi[d.id] ? "" : "yesil"}`; };
   for (const kap of [$("#yan-mufredat"), $("#dar-mufredat")]) mufredatBagla(kap, (x) => { if (x.id === d.id) bittiYaz(); });
   const yanSimdi = $(".oyn-yan .simdi"); if (yanSimdi) { const m = $(".oyn-yan .mufredat"); m.scrollTop = yanSimdi.offsetTop - m.clientHeight / 2; }
   const yanAyar = (kapali) => { document.body.classList.toggle("mufredat-kapali", kapali); $("#mufredat-ac").hidden = !kapali; try { localStorage.setItem("dersSitesi:mufredatKapali", kapali ? "1" : ""); } catch (_) {} };
@@ -288,7 +292,7 @@ export async function dersSayfasi(main, no, baslangic) {
 
   const durGoster = (dur) => {
     $("#dur-alan").innerHTML = `<div class="dur-kutu" role="region" aria-label="Dur ve dene"><h3>Dur ve dene</h3><div id="dur-kart"></div>
-      <div class="dugmeler"><button class="ana" id="dur-devam">▶ Videoya devam et (cevap videoda)</button></div></div>`;
+      <div class="dugmeler"><button class="ana" id="dur-devam">Videoya devam et, cevap videoda</button></div></div>`;
     alistirmaKart($("#dur-kart"), dur.a, "Videodaki soru", { cerceve: false });
     $("#dur-devam").onclick = () => { $("#dur-alan").innerHTML = ""; oyn?.playVideo(); };
     $("#dur-alan").scrollIntoView({ behavior: "smooth", block: "start" });

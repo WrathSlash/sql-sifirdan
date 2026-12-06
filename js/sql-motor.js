@@ -259,20 +259,20 @@ function oracleDenetle(sql, sema) {
   // 0) parantez dengesi (2026-12-06): ALL/ANY dönüşümü eksik kapanan parantezi yutup sorguyu çalıştırıyordu; Oracle ORA-00907 verir
   //    (docs.oracle.com/en/error-help/db/ora-00907). Fazla kapanan parantez için Oracle kodu doğrulanmadı → kodsuz mesaj.
   const acik = (mask.match(/\(/g) || []).length, kapali = (mask.match(/\)/g) || []).length;
-  if (acik > kapali) return { hatalar: ["ORA-00907: missing right parenthesis — açılan bir parantez kapanmamış. Her ( için bir ) olmalı."], ipuclari };
+  if (acik > kapali) return { hatalar: ["ORA-00907: missing right parenthesis. Açılan bir parantez kapanmamış. Her ( için bir ) olmalı."], ipuclari };
   if (kapali > acik) return { hatalar: ["Sözdizimi hatası: fazladan kapanan parantez var. Her ) için önce bir ( olmalı."], ipuclari };
   // 1) tablo lakabında AS
   if (/\b(FROM|JOIN)\s+\w+\s+AS\s+\w+/i.test(mask) || (c.FROM && /,\s*\w+\s+AS\s+\w+/i.test(maskele(c.FROM))))
-    hatalar.push("ORA-00933: SQL command not properly ended — Oracle'da tablo lakabında AS kullanılmaz (FROM employees e).");
+    hatalar.push("ORA-00933: SQL command not properly ended. Oracle'da tablo lakabında AS kullanılmaz (FROM employees e).");
   // 1b) virgülden sonra ON (SQLite izin veriyor, Oracle vermiyor — notlarındaki gerçek hata)
   if (c.FROM && ustDuzeyBol(c.FROM).slice(1).some((p) => /\bON\b/i.test(maskele(p)) && !/\bJOIN\b/i.test(maskele(p))))
-    hatalar.push("ORA-00933: SQL command not properly ended — virgüllü yazımda ON olmaz (virgül → WHERE, JOIN → ON).");
+    hatalar.push("ORA-00933: SQL command not properly ended. Virgüllü yazımda ON olmaz (virgüllü yazımda şart WHERE'e, JOIN'de ON'a yazılır).");
   // 2) değer çift tırnakta
   if (/(=|<>|!=|\bLIKE|\bIN\s*\()\s*"/i.test(sql))
-    hatalar.push("ORA-00904: invalid identifier — çift tırnak bir AD içindir; metin değeri tek tırnakla yazılır ('Sales').");
+    hatalar.push("ORA-00904: invalid identifier. Çift tırnak bir AD içindir; metin değeri tek tırnakla yazılır ('Sales').");
   // 3) tarih ↔ sayı karşılaştırması
   if (new RegExp(DATE_KOLON.source + "\\s*(=|<>|!=|<=|>=|<|>)\\s*\\d", "i").test(mask))
-    hatalar.push("ORA-00932: inconsistent datatypes — tarih doğrudan sayıyla karşılaştırılamaz. Önce yılı çıkar: TO_CHAR(e.hire_date,'YYYY').");
+    hatalar.push("ORA-00932: inconsistent datatypes. Tarih doğrudan sayıyla karşılaştırılamaz. Önce yılı çıkar: TO_CHAR(e.hire_date,'YYYY').");
   // 4) takma ad WHERE / GROUP BY / HAVING içinde
   if (c.SELECT) {
     const kolonlar = new Set(Object.values(sema).flatMap((t) => t.kolonlar.map((k) => k.toLowerCase())));
@@ -286,7 +286,7 @@ function oracleDenetle(sql, sema) {
       if (!c[yer]) continue;
       const m2 = maskele(c[yer]);
       const bulunan = adlar.find((a) => new RegExp(`(^|[^.\\w])${a}\\b`, "i").test(m2));
-      if (bulunan) hatalar.push(`ORA-00904: "${bulunan.toUpperCase()}": invalid identifier — takma ad ${yer}'de kullanılamaz (${yer}, SELECT'ten önce çalışır). Hesabın kendisini yaz.`);
+      if (bulunan) hatalar.push(`ORA-00904: "${bulunan.toUpperCase()}": invalid identifier. Takma ad ${yer}'de kullanılamaz (${yer}, SELECT'ten önce çalışır). Hesabın kendisini yaz.`);
     }
   }
   // 5) GROUP BY altın kuralı
@@ -301,8 +301,8 @@ function oracleDenetle(sql, sema) {
       const n = norm(parca);
       if (!gruplar.includes(n) && !gruplarKisa.includes(n.replace(/^\w+\./, ""))) {
         hatalar.push(c["GROUP BY"]
-          ? `ORA-00979: not a GROUP BY expression — "${parca.trim()}" SELECT'te var ama GROUP BY'da yok (altın kural).`
-          : `ORA-00937: not a single-group group function — "${parca.trim()}" toplama fonksiyonuyla birlikte yazıldı; GROUP BY gerekir.`);
+          ? `ORA-00979: not a GROUP BY expression. "${parca.trim()}" SELECT'te var ama GROUP BY'da yok (altın kural).`
+          : `ORA-00937: not a single-group group function. "${parca.trim()}" toplama fonksiyonuyla birlikte yazıldı; GROUP BY gerekir.`);
         break;
       }
     }
@@ -310,9 +310,9 @@ function oracleDenetle(sql, sema) {
   // 6) iç içe toplama (MAX(COUNT(*))): GROUP BY şart, yanına başka sütun yazılamaz
   if (c.SELECT && /\b(COUNT|SUM|AVG|MAX|MIN)\s*\(\s*(COUNT|SUM|AVG|MAX|MIN)\s*\(/i.test(maskele(c.SELECT))) {
     if (!c["GROUP BY"])
-      hatalar.push("ORA-00978: nested group function without GROUP BY — MAX(COUNT(*)) gibi iç içe toplama için GROUP BY şart: önce gruplar sayılır, sonra en büyüğü alınır.");
+      hatalar.push("ORA-00978: nested group function without GROUP BY. MAX(COUNT(*)) gibi iç içe toplama için GROUP BY şart: önce gruplar sayılır, sonra en büyüğü alınır.");
     else if (ustDuzeyBol(c.SELECT).some((p) => !TOPLAMA.test(maskele(p))))
-      hatalar.push("ORA-00937: not a single-group group function — MAX(COUNT(*)) tek bir değer üretir; yanına sütun yazılamaz. Sütunu dış sorguda al: HAVING COUNT(*) = (SELECT MAX(COUNT(*)) …).");
+      hatalar.push("ORA-00937: not a single-group group function. MAX(COUNT(*)) tek bir değer üretir; yanına sütun yazılamaz. Sütunu dış sorguda al: HAVING COUNT(*) = (SELECT MAX(COUNT(*)) …).");
   }
   // ipuçları (Oracle da aynı sonucu verir ama muhtemelen istediğin bu değil)
   if (/(=|<>|!=)\s*NULL\b/i.test(mask)) ipuclari.push("= NULL hiçbir satır getirmez (Oracle'da da). NULL için IS NULL / IS NOT NULL yaz.");
@@ -323,13 +323,13 @@ function oracleDenetle(sql, sema) {
 
 function hataCevir(mesaj) {
   let m;
-  if ((m = mesaj.match(/no such column: (\S+)/))) return `ORA-00904: "${m[1].toUpperCase()}": invalid identifier — böyle bir sütun yok. Yazımı ve lakabı kontrol et.`;
-  if ((m = mesaj.match(/no such table: (\S+)/))) return `ORA-00942: table or view does not exist — "${m[1]}" diye tablo yok. HR tabloları: employees, departments, jobs, locations, countries, regions, job_history.`;
-  if ((m = mesaj.match(/ambiguous column name: (\S+)/))) return `ORA-00918: column ambiguously defined — "${m[1]}" iki tabloda da var; önüne lakap yaz (e.${m[1].replace(/^\w+\./, "")}).`;
-  if (/misuse of aggregate/.test(mesaj)) return "ORA-00934: group function is not allowed here — COUNT/AVG gibi fonksiyonlar WHERE'de kullanılamaz; HAVING kullan.";
+  if ((m = mesaj.match(/no such column: (\S+)/))) return `ORA-00904: "${m[1].toUpperCase()}": invalid identifier. Böyle bir sütun yok. Yazımı ve lakabı kontrol et.`;
+  if ((m = mesaj.match(/no such table: (\S+)/))) return `ORA-00942: table or view does not exist. "${m[1]}" diye tablo yok. HR tabloları: employees, departments, jobs, locations, countries, regions, job_history.`;
+  if ((m = mesaj.match(/ambiguous column name: (\S+)/))) return `ORA-00918: column ambiguously defined. "${m[1]}" iki tabloda da var; önüne lakap yaz (e.${m[1].replace(/^\w+\./, "")}).`;
+  if (/misuse of aggregate/.test(mesaj)) return "ORA-00934: group function is not allowed here. COUNT/AVG gibi fonksiyonlar WHERE'de kullanılamaz; HAVING kullan.";
   if ((m = mesaj.match(/near "([^"]*)": syntax error/))) {
-    if (/^ON$/i.test(m[1])) return "ORA-00933: SQL command not properly ended — virgüllü yazımda ON olmaz (virgül → WHERE, JOIN → ON).";
-    return `ORA-00933/00923: sözdizimi hatası — "${m[1]}" yakınında. Virgülleri, anahtar kelimelerin sırasını ve tırnakları kontrol et.`;
+    if (/^ON$/i.test(m[1])) return "ORA-00933: SQL command not properly ended. Virgüllü yazımda ON olmaz (virgüllü yazımda şart WHERE'e, JOIN'de ON'a yazılır).";
+    return `ORA-00933/00923: sözdizimi hatası. "${m[1]}" yakınında. Virgülleri, anahtar kelimelerin sırasını ve tırnakları kontrol et.`;
   }
   if (/incomplete input/.test(mesaj)) return "Sorgu yarım kalmış: eksik parantez, tırnak ya da kelime var.";
   if (/wrong number of arguments/.test(mesaj)) return "Fonksiyona yanlış sayıda değer verildi. Ör. ROUND(sayı, 2), TO_CHAR(tarih, 'YYYY').";
@@ -383,7 +383,7 @@ class SqlMotoru {
       for (const alt of tekSatirAltSorgular(uyarlanmis)) {
         let n = 0;
         try { const ar = this.db.exec(alt); n = ar.length ? ar[0].values.length : 0; } catch { continue; } // ilişkili alt sorgu: tek başına çalışmaz
-        if (n > 1) return { hata: `ORA-01427: single-row subquery returns more than one row — alt sorgu ${n} satır döndürdü ama =, <, > tek değer bekler. Birden çok değer için IN (ya da = ANY) kullan.`, ipuclari: den.ipuclari };
+        if (n > 1) return { hata: `ORA-01427: single-row subquery returns more than one row. Alt sorgu ${n} satır döndürdü ama =, <, > tek değer bekler. Birden çok değer için IN (ya da = ANY) kullan.`, ipuclari: den.ipuclari };
       }
       const r = this.db.exec(uyarlanmis);
       if (!r.length) return { kolonlar: [], satirlar: [], ipuclari: den.ipuclari };

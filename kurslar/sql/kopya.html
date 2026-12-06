@@ -1,53 +1,53 @@
 <div class="kopya">
-      <div class="kart"><h3>1 · Yazım sırası ve çalışma sırası</h3>
+      <div class="kart"><h3>1. Yazım sırası ve çalışma sırası</h3>
         <div class="soluk">Yazım:</div>
         <div class="sira"><span class="k-select">SELECT</span><span class="k-from">FROM</span><span class="k-join">JOIN … ON</span><span class="k-where">WHERE</span><span class="k-group">GROUP BY</span><span class="k-group">HAVING</span><span class="k-order">ORDER BY</span></div>
         <div class="soluk" style="margin-top:8px">Çalışma (Oracle):</div>
         <div class="sira"><span class="k-from">① FROM/JOIN</span><span class="k-where">② WHERE</span><span class="k-group">③ GROUP BY</span><span class="k-group">④ HAVING</span><span class="k-select">⑤ SELECT</span><span class="k-order">⑥ ORDER BY</span></div>
-        <p>Takma ad SELECT'te doğar → yalnız <b>ORDER BY</b>'da kullanılır. WHERE/GROUP BY/HAVING'de <b>hata</b>.</p>
+        <p>Takma ad SELECT'te doğar, bu yüzden yalnız <b>ORDER BY</b>'da kullanılır. WHERE, GROUP BY ya da HAVING'de <b>hata</b> verir.</p>
       </div>
-      <div class="kart"><h3>2 · Tırnaklar</h3>
+      <div class="kart"><h3>2. Tırnaklar</h3>
         <table>
-          <tr><td><code>'Sales'</code></td><td>tek tırnak = <b>değer</b> (metin) · harfi harfine: <code>'sales'</code> → 0 satır</td></tr>
+          <tr><td><code>'Sales'</code></td><td>tek tırnak = <b>değer</b> (metin), harfi harfine okunur: <code>'sales'</code> yazarsan 0 satır</td></tr>
           <tr><td><code>80</code></td><td>sayı tırnaksız (<code>'80'</code> çalışır ama önerilmez)</td></tr>
           <tr><td><code>"Yeni Maaş"</code></td><td>çift tırnak = <b>ad</b> (boşluk/Türkçe harf varsa)</td></tr>
-          <tr><td><code>|| ' ' ||</code></td><td>boşluklu birleştirme · <code>''</code> boşluk eklemez</td></tr>
+          <tr><td><code>|| ' ' ||</code></td><td>boşluklu birleştirme. <code>''</code> boşluk eklemez</td></tr>
           <tr><td><code>FROM employees e</code></td><td>tablo lakabında <b>AS yok</b> (Oracle)</td></tr>
         </table>
       </div>
-      <div class="kart"><h3>3 · Soru kelimesi → SQL</h3>
+      <div class="kart"><h3>3. Sorudaki kelimeden SQL'e</h3>
         <table>
           <tr><td>en az N</td><td><code>&gt;= N</code></td></tr>
           <tr><td>N'den fazla / az</td><td><code>&gt; N</code> / <code>&lt; N</code></td></tr>
           <tr><td>en fazla N</td><td><code>&lt;= N</code></td></tr>
           <tr><td>olmayan / hariç</td><td><code>&lt;&gt;</code>, <code>NOT IN</code></td></tr>
-          <tr><td>X <b>ve</b> Y numaralı (aynı sütun)</td><td><code>IN (X, Y)</code> ya da <code>OR</code> — <b>AND değil!</b></td></tr>
+          <tr><td>X <b>ve</b> Y numaralı (aynı sütun)</td><td><code>IN (X, Y)</code> ya da <code>OR</code>. <b>AND değil.</b></td></tr>
           <tr><td>… arasında (uçlar dahil)</td><td><code>BETWEEN küçük AND büyük</code></td></tr>
-          <tr><td>ile başlayan / biten / içeren</td><td><code>LIKE 'S%'</code> · <code>'%son'</code> · <code>'%a%'</code> · <code>_</code> = 1 harf</td></tr>
-          <tr><td>bilinmeyen / boş</td><td><code>IS NULL</code> (<code>= NULL</code> → 0 satır)</td></tr>
-          <tr><td>her … için / kaç tane</td><td><code>GROUP BY</code> + <code>COUNT</code></td></tr>
+          <tr><td>ile başlayan / biten / içeren</td><td><code>LIKE 'S%'</code>, <code>'%son'</code>, <code>'%a%'</code>. <code>_</code> = 1 harf</td></tr>
+          <tr><td>bilinmeyen / boş</td><td><code>IS NULL</code> (<code>= NULL</code> 0 satır getirir)</td></tr>
+          <tr><td>her … için / kaç tane</td><td><code>GROUP BY</code> ve <code>COUNT</code></td></tr>
           <tr><td>… sayısı N'den fazla olan grup</td><td><code>HAVING COUNT(*) &gt; N</code></td></tr>
           <tr><td>en yüksek üstte</td><td><code>ORDER BY … DESC</code></td></tr>
         </table>
       </div>
-      <div class="kart"><h3>4 · Tarih ve kıdem</h3>
+      <div class="kart"><h3>4. Tarih ve kıdem</h3>
 <pre><span class="k-fonk">TO_CHAR</span>(e.hire_date, <span class="k-metin">'YYYY'</span>)   <span class="soluk">-- yıl (yazı)</span>
 <span class="k-fonk">TO_CHAR</span>(SYSDATE, <span class="k-metin">'DD.MM.YYYY'</span>)
 <span class="k-where">WHERE</span> <span class="k-fonk">TO_CHAR</span>(SYSDATE,<span class="k-metin">'YYYY'</span>)
     - <span class="k-fonk">TO_CHAR</span>(e.hire_date,<span class="k-metin">'YYYY'</span>) &gt;= 3   <span class="soluk">-- en az 3 yıl</span>
 <span class="k-fonk">TRUNC</span>(<span class="k-fonk">MONTHS_BETWEEN</span>(SYSDATE, e.hire_date) / 12)  <span class="soluk">-- tam kıdem</span></pre>
-        <p>Tarih ≠ sayı: <code>hire_date &gt; 2005</code> → hata. Takma ad <code>kidem</code> WHERE'de yok → hesabı tekrar yaz.</p>
+        <p>Tarih sayı değildir: <code>hire_date &gt; 2005</code> hata verir. Takma ad <code>kidem</code> WHERE'de tanınmaz, hesabı orada tekrar yaz.</p>
       </div>
-      <div class="kart"><h3>5 · HR anahtar haritası</h3>
+      <div class="kart"><h3>5. HR anahtar haritası</h3>
 <pre>employees e   ─department_id→ departments d
 departments d ─location_id→   locations l   (l.city)
 locations l   ─country_id→    countries c
 employees e   ─job_id→        jobs j        (j.job_title)
 employees e   ─manager_id→    employees ep  (müdür)</pre>
-        <p>Departman adı → <b>d</b> · unvan → <b>j</b> · şehir → <b>d + l</b> · ülke → <b>+ c</b>. Kimberely'nin departmanı NULL → JOIN'de düşer.</p>
+        <p>Departman adı için <b>d</b>, unvan için <b>j</b>, şehir için <b>d</b> ve <b>l</b>, ülke için bunlara ek <b>c</b>. Kimberely'nin departmanı NULL olduğu için JOIN'de düşer.</p>
       </div>
-      <div class="kart"><h3>6 · JOIN kalıpları</h3>
-<pre><span class="k-from">FROM</span> employees e, departments d          <span class="soluk">-- virgül → WHERE</span>
+      <div class="kart"><h3>6. JOIN kalıpları</h3>
+<pre><span class="k-from">FROM</span> employees e, departments d          <span class="soluk">-- virgüllü yazımda şart WHERE'de</span>
 <span class="k-where">WHERE</span> e.department_id = d.department_id
 <span class="k-where">AND</span> d.department_name = <span class="k-metin">'Sales'</span>
 
@@ -55,35 +55,35 @@ employees e   ─manager_id→    employees ep  (müdür)</pre>
 <span class="k-join">JOIN</span> departments d <span class="k-join">ON</span> e.department_id = d.department_id
 <span class="k-join">JOIN</span> jobs j <span class="k-join">ON</span> e.job_id = j.job_id      <span class="soluk">-- her JOIN'in kendi ON'u</span>
 <span class="k-where">WHERE</span> j.job_title = <span class="k-metin">'Programmer'</span></pre>
-        <p><b>N tablo → N − 1 eşleşme şartı.</b> Eksik şart → Kartezyen (107 × 19 = 2033). <code>LEFT JOIN</code> → soldakilerin hepsi.</p>
+        <p><b>N tablo için N − 1 eşleşme şartı.</b> Şart eksikse Kartezyen çarpım çıkar (107 × 19 = 2033). <code>LEFT JOIN</code> soldaki tablonun bütün satırlarını getirir.</p>
       </div>
-      <div class="kart"><h3>7 · Gruplama</h3>
+      <div class="kart"><h3>7. Gruplama</h3>
 <pre><span class="k-select">SELECT</span> d.department_name, <span class="k-fonk">COUNT</span>(*) <span class="k-select">AS</span> kisi
 <span class="k-from">FROM</span> employees e <span class="k-join">JOIN</span> departments d <span class="k-join">ON</span> e.department_id = d.department_id
 <span class="k-where">WHERE</span> e.salary &gt; 3000              <span class="soluk">-- satırları süz</span>
 <span class="k-group">GROUP BY</span> d.department_name
 <span class="k-group">HAVING</span> <span class="k-fonk">COUNT</span>(*) &gt; 5                <span class="soluk">-- grupları süz</span>
 <span class="k-order">ORDER BY</span> kisi <span class="k-order">DESC</span></pre>
-        <p><b>Altın kural:</b> SELECT'teki normal sütun GROUP BY'da da olmalı. <code>COUNT(*)</code> hepsi · <code>COUNT(sütun)</code> NULL hariç · toplama fonksiyonları NULL'ı atlar. <code>ROUND(x, 2)</code> yuvarlar, <code>TRUNC</code> keser.</p>
+        <p><b>Altın kural:</b> SELECT'teki normal sütun GROUP BY'da da olmalı. <code>COUNT(*)</code> bütün satırları, <code>COUNT(sütun)</code> NULL olmayanları sayar. Toplama fonksiyonları NULL'ı atlar. <code>ROUND(x, 2)</code> yuvarlar, <code>TRUNC</code> keser.</p>
       </div>
-      <div class="kart"><h3>8 · Alt sorgu (sorgu içinde sorgu)</h3>
-<pre><span class="soluk">-- tek değer → = &gt; &lt;   (AVG, MAX, MIN, COUNT tek sayı verir)</span>
+      <div class="kart"><h3>8. Alt sorgu (sorgu içinde sorgu)</h3>
+<pre><span class="soluk">-- tek değer: = &gt; &lt;   (AVG, MAX, MIN, COUNT tek sayı verir)</span>
 <span class="k-where">WHERE</span> e.salary &gt; (<span class="k-select">SELECT</span> <span class="k-fonk">AVG</span>(salary) <span class="k-from">FROM</span> employees)
-<span class="soluk">-- liste → IN  ya da  = ANY   (= ile liste: ORA-01427)</span>
+<span class="soluk">-- liste: IN  ya da  = ANY   (= ile liste: ORA-01427)</span>
 <span class="k-where">WHERE</span> e.job_id <span class="k-where">IN</span> (<span class="k-select">SELECT</span> j.job_id <span class="k-from">FROM</span> jobs j
                    <span class="k-where">WHERE</span> j.job_title <span class="k-where">LIKE</span> '%Clerk%')
 <span class="soluk">-- en kalabalık grup (en az için MIN)</span>
 <span class="k-group">GROUP BY</span> e.job_id
 <span class="k-group">HAVING</span> <span class="k-fonk">COUNT</span>(*) = (<span class="k-select">SELECT</span> <span class="k-fonk">MAX</span>(<span class="k-fonk">COUNT</span>(*))
                    <span class="k-from">FROM</span> employees <span class="k-group">GROUP BY</span> job_id)</pre>
-        <p><b>İçten dışa oku:</b> en içteki parantez önce çalışır · her parantezi tek başına dene. <b>"… içinden"</b> → şartı <b>dış sorguya da</b> yaz. <code>MAX(COUNT(*))</code>: GROUP BY şart, yanına sütun yazılmaz. Tek kişi için ad <b>ve</b> soyad. <code>SUBSTR(metin, 1, 1)</code> ilk harf (sayma 1'den). <code>NOT IN</code> listesinde NULL varsa 0 satır → <code>IS NOT NULL</code> ekle.</p>
+        <p><b>İçten dışa oku:</b> en içteki parantez önce çalışır, her parantezi tek başına dene. Soruda <b>"… içinden"</b> varsa şartı <b>dış sorguya da</b> yaz. <code>MAX(COUNT(*))</code>: GROUP BY şart, yanına sütun yazılmaz. Tek kişi için ad <b>ve</b> soyad. <code>SUBSTR(metin, 1, 1)</code> ilk harf (sayma 1'den). <code>NOT IN</code> listesinde NULL varsa 0 satır gelir, <code>IS NOT NULL</code> ekle.</p>
       </div>
-      <div class="kart"><h3>9 · Teslim etmeden önce 3 kontrol</h3>
+      <div class="kart"><h3>9. Teslim etmeden önce 3 kontrol</h3>
         <ol>
           <li>Soruda istenen <b>her bilgi</b> SELECT'te mi?</li>
           <li>Eşleşme şartı sayısı = <b>tablo sayısı − 1</b> mi?</li>
-          <li>Tırnaklar: metin <code>'…'</code> harfi harfine · sayı tırnaksız · ad <code>"…"</code>.</li>
+          <li>Tırnaklar: metin <code>'…'</code> harfi harfine, sayı tırnaksız, ad <code>"…"</code>.</li>
         </ol>
-        <p class="soluk">Sessiz hatalar (mesaj vermez): <code>''</code> boşluk · eksik sütun · AND/OR karışması · <code>= NULL</code> · self join'de kendisiyle eşleşme · eksik eşleşme şartı.</p>
+        <p class="soluk">Sessiz hatalar (mesaj vermez): <code>''</code> ile boşluk, eksik sütun, AND ile OR karışması, <code>= NULL</code>, self join'de kişinin kendisiyle eşleşmesi, eksik eşleşme şartı.</p>
       </div>
     </div>
