@@ -4,6 +4,8 @@
 import { Y, K, KB, saatSayi, $, $$, durum, kaydet, kacis, md, dersAdi, sureYaz, zaman, bildir, modalAc, modalKapat, iki, isaretle, dk, sekmeKur, planSirasi, dersNo, bolumler, gecis, HIZLAR } from "../ortak.js";
 import { alistirmaKart, testKart } from "./alistirma.js";
 import { siradakiDers } from "./ana.js";
+// hareket azaltma açıksa yumuşak kaydırma yok (CSS scroll-behavior açıkça "smooth" istenince işlemez, D4)
+const kaydir = () => (matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
 
 // ---------- müfredat (kurs sayfası ve oynatıcı yan paneli aynı bileşeni kullanır) ----------
 // Bölümler = plan günleri (plan yoksa derslerin bölümü); "Sıradaki" düğmesiyle aynı sıra.
@@ -18,7 +20,7 @@ function mufredatHtml(aktifNo, onek) {
     return `<details ${gi === acikGun ? "open" : ""}>
       <summary><span class="gun-ad">${kacis(g.ad)}</span><span class="ok" aria-hidden="true"></span>
         <span class="gun-ust">${biten}/${ds.length} ders bitti, ${sure} dakika</span>
-        <span class="gun-cubuk" aria-hidden="true"><div style="width:${Math.round(100 * biten / ds.length)}%"></div></span></summary>
+        <span class="gun-cubuk" aria-hidden="true"><span style="width:${Math.round(100 * biten / ds.length)}%"></span></span></summary>
       <ol>${ds.map((d) => {
         const bitti = !!durum.izlendi[d.id], k = durum.konum[d.id] || 0;
         const al = (K.alistirmalar || []).filter((a) => a.ders === d.no).length;
@@ -298,7 +300,7 @@ export async function dersSayfasi(main, no, baslangic) {
       <div class="dugmeler"><button class="ana" id="dur-devam">Videoya devam et, cevap videoda</button></div></div>`;
     alistirmaKart($("#dur-kart"), dur.a, "Videodaki soru", { cerceve: false });
     $("#dur-devam").onclick = () => { $("#dur-alan").innerHTML = ""; oyn?.playVideo(); };
-    $("#dur-alan").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("#dur-alan").scrollIntoView({ behavior: kaydir(), block: "start" });
     setTimeout(() => $("#dur-kart textarea")?.focus(), 300);
   };
   // Sona %5'ten yakınsa ders bitmiş sayılır, konum 0 kaydedilir: yeniden açınca baştan başlar (2026-12-06 denetim:
@@ -338,7 +340,7 @@ export async function dersSayfasi(main, no, baslangic) {
     durum.izlendi[d.id] = true; durum.konum[d.id] = 0; isaretle(); kaydet(); bittiYaz();
     $$(`[data-bitir="${no}"]`).forEach((x) => { x.checked = true; x.closest("li").classList.add("bitti"); });
     bildir(alist.length ? "Ders bitti. Sıra alıştırmalarda." : "Ders bitti.");
-    if (alist.length) { sekmeler.sec("alistirma"); $(".sekmeler").scrollIntoView({ behavior: "smooth" }); }
+    if (alist.length) { sekmeler.sec("alistirma"); $(".sekmeler").scrollIntoView({ behavior: kaydir() }); }
   };
   if (d.bunny) {
     try {

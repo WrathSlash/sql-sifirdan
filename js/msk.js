@@ -6,6 +6,7 @@
 export const MSK_KURALLAR = [
   ["Sonuç yanlış, sorgu hata veriyor ya da boş", "0 puan"],
   ["Sütunlar sorudaki sırada değil", "0 puan"],
+  ["Sayılar örnek cevaptakinden farklı yuvarlanmış (ROUND eksik ya da fazla)", "0 puan"],
   ["Soruda ya da örnek cevapta takma ad (başlık) var, seninki farklı", "0 puan"],
   ["Soruda \"JOIN ile\" / \"WHERE ile\" / \"alt sorgu ile\" yazıyor, sen başka yolla çözdün", "0 puan"],
   ["Soru yolu söylemiyor ama örnek cevap JOIN'li, sen virgüllü yazdın (ya da tersi)", "0 puan"],
@@ -20,7 +21,8 @@ const ANAHTAR = new Set(("select from where join inner left right full outer cro
   + "case when then else end exists any all union minus intersect nulls first last").split(" "));
 const TABLOLAR = ["employees", "departments", "jobs", "locations", "countries", "regions", "job_history"];
 
-const tirnaksiz = (sql) => String(sql || "").replace(/--[^\n]*/g, " ").replace(/'(?:[^']|'')*'/g, "''");
+// Metin ve yorumlar TEK geçişte: önce yorum silinince 'a--b' metni satırın kalanını yutuyordu (2026-12-07 denetim M1)
+const tirnaksiz = (sql) => String(sql || "").replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g, (m) => (m[0] === "'" ? "''" : " "));
 // En dıştaki SELECT listesini ve FROM'dan sonrasını ayır (parantez derinliğine bakarak)
 function bolumler(sql) {
   const s = tirnaksiz(sql);
@@ -73,6 +75,12 @@ export function mskKlasik({ soru, yazi, cevap, kul, ref, k, sutunlar }) {
   // 1) Sütun sırası
   const sirasiAyni = ref.kolonlar.every((_, j) => sutunImza(ref, j) === sutunImza(kul, j));
   if (!sirasiAyni) ekle(0.15, "Sütunlar istenen sırada değil.");
+  // 1b) Yuvarlama: motor sayıları 2 basamakta karşılaştırır (ROUND(AVG(..),2) unutulsa da "doğru" der). MŞK birebir ister (M3).
+  else {
+    const tam = (v) => (typeof v === "number" ? String(+v.toPrecision(12)) : nd(v));
+    const farkli = ref.kolonlar.some((_, j) => ref.satirlar.map((s) => tam(s[j])).sort().join("\u0001") !== kul.satirlar.map((s) => tam(s[j])).sort().join("\u0001"));
+    if (farkli) ekle(0.1, "Sayılar örnek cevaptakinden farklı yuvarlanmış (ROUND eksik ya da fazla).");
+  }
   // 2) Takma adlar: örnek cevapta takma ad verilmiş sütunlarda başlık aynı olmalı
   const R = bolumler(cevap), U = bolumler(yazi);
   if (sirasiAyni) {
@@ -97,7 +105,10 @@ export function mskKlasik({ soru, yazi, cevap, kul, ref, k, sutunlar }) {
   if (TU.liste.length > 1) {
     const kolonAdlari = new Set(sutunlar.map((x) => x.toLowerCase()));
     const ciplak = U.secim.some((oge) => {
-      const ic = oge.replace(/"[^"]*"/g, " ").replace(/\bas\s+[\p{L}_][\p{L}\p{N}_]*\s*$/iu, " ");
+      // takma adı (AS'li ya da AS'siz: "e.salary salary") at; yoksa sondaki "salary" çıplak sütun sanılıyordu (M2)
+      const ad = takmaAd(oge);
+      const govde = ad ? oge.slice(0, oge.lastIndexOf(ad)).replace(/\bas\s*$/i, " ") : oge;
+      const ic = govde.replace(/"[^"]*"/g, " ");
       return [...ic.matchAll(/(^|[^.\w])([a-z_][a-z0-9_]*)\b(?!\s*\()/gi)].some((m) => kolonAdlari.has(m[2].toLowerCase()));
     });
     if (ciplak) ekle(0.1, "Sütunun önüne tablo lakabını yazmadın (e.salary gibi).");

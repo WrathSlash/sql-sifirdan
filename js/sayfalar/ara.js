@@ -34,7 +34,7 @@ export async function aramaSayfasi(main, q) {
     for (const [a, b] of bir) { h += kacis(m.slice(k, a)) + `<mark>${kacis(m.slice(a, b))}</mark>`; k = b; }
     return h + kacis(m.slice(k));
   };
-  main.innerHTML = `<h1>Arama: "${kacis(q)}"</h1>
+  main.innerHTML = `<h1>Arama: “${kacis(q)}”</h1>
     <p class="soluk">${!terimler.length ? "En az 2 harflik bir kelime yaz." : sonuc.length ? `${new Set(sonuc.map((x) => x.d.no)).size} derste ${sonuc.length} yerde geçiyor.${goster.length < sonuc.length ? ` Aşağıda ${goster.length} tanesi var (her dersten en çok 4); daraltmak için bir kelime daha ekle.` : ""} Tıkla: video o saniyeden açılır.` : `Hiçbir derste bulunamadı. Daha kısa ya da farklı bir kelime dene${KB.arama_ornek ? ` (ör. ${kacis(KB.arama_ornek)})` : ""}.`}</p>
     <div class="arama-sonuc">${goster.map(({ d, c }) => `<a href="${Y}/ders/${d.no}?t=${Math.floor(c.t)}"><div>${vurgula(c.m)}</div><div class="yer">Ders ${iki(d.no)}, ${kacis(d.baslik)}<span class="zaman">${sureYaz(c.t)}</span></div></a>`).join("")}</div>`;
   return null;

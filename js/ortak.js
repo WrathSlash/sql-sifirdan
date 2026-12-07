@@ -365,4 +365,6 @@ export const semaDugmesi = () => modalAc(semaOzetHtml());
 
 // Kursun zaman çizelgesi (her cümlenin videodaki saniyesi) — ilk istekte bir kez yüklenir
 let zamanP = null;
-export const zaman = () => (zamanP ??= fetch(`kurslar/${KB.id}/zaman.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+// inemezse {} döner ama söz unutulur: sonraki çağrı yeniden dener (önceden boş döküm sayfa yenilenene kadar kalıyordu, O5)
+export const zaman = () => (zamanP ??= fetch(`kurslar/${KB.id}/zaman.json`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); })
+  .catch(() => { zamanP = null; return {}; }));
