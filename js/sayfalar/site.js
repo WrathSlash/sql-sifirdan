@@ -1,6 +1,6 @@
 // Site düzeyi sayfalar: ana sayfa (kaldığın yer + kurslar) ve Öğrenim içeriğim (bütün kursların ilerlemesi).
 // Kurs kartları katalogdan çizilir; başlanmış kursların verisi "sıradaki ders" için yüklenir (kurs açılmaz).
-import { SITE, KATALOG, saatYazi, kacis, iki, dk, sureYaz, durumOku, kursVeriYukle, siradakiDersi } from "../ortak.js";
+import { SITE, KATALOG, saatYazi, kacis, iki, dk, sureYaz, durumOku, kursVeriYukle, siradakiDersi, gecis } from "../ortak.js";
 
 const SQL_RENK = { SELECT: "select", FROM: "from", WHERE: "where", JOIN: "join", ON: "join", "GROUP BY": "group", HAVING: "group", "ORDER BY": "order" };
 const kapak = (k) => `<div class="kapak" aria-hidden="true"><pre>${(k.kapak || []).map((s) => {
@@ -58,7 +58,8 @@ function kursKarti(x) {
 }
 
 export async function siteAnaSayfa(main) {
-  const l = await kursDurumlari(), baslanan = l.filter((x) => x.basladi);
+  const n = gecis, l = await kursDurumlari(), baslanan = l.filter((x) => x.basladi);
+  if (n !== gecis) return null;
   main.innerHTML = `
     ${baslanan.length ? `<section class="site-bolum" aria-labelledby="devam-baslik">
         <h1 id="devam-baslik">Kaldığın yerden devam et</h1>
@@ -73,7 +74,8 @@ export async function siteAnaSayfa(main) {
 }
 
 export async function ogrenimSayfasi(main) {
-  const l = (await kursDurumlari()).sort((a, b) => (sonCalisma(b.d) || "").localeCompare(sonCalisma(a.d) || "") || b.oran - a.oran);
+  const n = gecis, l = (await kursDurumlari()).sort((a, b) => (sonCalisma(b.d) || "").localeCompare(sonCalisma(a.d) || "") || b.oran - a.oran);
+  if (n !== gecis) return null;
   main.innerHTML = `<h1>Öğrenim içeriğim</h1>
     <p class="soluk">Bütün kursların ve ilerlemen. İlerleme bu tarayıcıda durur; başka cihaza geçmek için <a href="#/hakkinda">yedek al ya da taşı</a>.</p>
     <ul class="ogrenim-liste">${l.map((x) => {

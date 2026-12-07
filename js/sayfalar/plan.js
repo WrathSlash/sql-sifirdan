@@ -4,9 +4,13 @@ import { Y, K, saatSayi, durum, kacis, md, iki, planGunu, dersNo, dk } from "../
 export function planSayfasi(main) {
   const bugun = planGunu();
   const toplamDk = K.dersler.reduce((t, d) => t + dk(d.sure), 0);
+  // 2026-12-07 denetim: "günde 2 ile 3 saat" sabit yazılıydı (son gün PDF'te 3,5 sa; başka kursta da SQL'in sayısı çıkardı).
+  // Artık yalnız ölçülen bilgi: her günün video süresi aralığı bu kursun verisinden.
+  const gunDk = K.plan.map((g) => g.dersler.map(dersNo).reduce((t, d) => t + dk(d.sure), 0));
+  const aralik = gunDk.length ? (Math.min(...gunDk) === Math.max(...gunDk) ? `${gunDk[0]} dakika` : `${Math.min(...gunDk)} ile ${Math.max(...gunDk)} dakika arası`) : "";
   main.innerHTML = `
     <div class="sayfa-bas"><h1>${K.plan.length} günlük plan</h1>
-      <p class="soluk">${K.dersler.length} ders, yaklaşık ${saatSayi(toplamDk * 60)} saat video. Dur ve dene sorularıyla birlikte günde 2 ile 3 saat sürer.
+      <p class="soluk">${K.dersler.length} ders, yaklaşık ${saatSayi(toplamDk * 60)} saat video. Bir günün videosu ${aralik}; dur ve dene sorularını çözmek buna ek süre alır.
       Gün, takvime göre değil bitirdiğin derslere göre ilerler: bir günün bütün dersleri bitince sıradaki güne geçersin.</p></div>
     ${K.plan.map((g, i) => {
       const dersler = g.dersler.map(dersNo), biten = dersler.filter((d) => durum.izlendi[d.id]).length;

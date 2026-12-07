@@ -14,7 +14,7 @@ export function semaSayfasi(main) {
     <div class="sema-izgara">
       ${Object.entries(K.hr).map(([t, v]) => `
         <div class="kart sema-tablo">
-          <h3>${t} <span class="soluk" style="font-size:14px">${LAKAP[t] ? `lakap ${LAKAP[t]}, ` : ""}${v.satirlar.length} satır</span></h3>
+          <h2 class="h3">${t} <span class="soluk" style="font-size:14px">${LAKAP[t] ? `lakap ${LAKAP[t]}, ` : ""}${v.satirlar.length} satır</span></h2>
           <ul>${v.kolonlar.map((k, i) => `<li>${HR_PK[t]?.includes(k) ? '<span class="anahtar pk">PK</span>' : ""}${HR_FK[t]?.[k] ? `<span class="anahtar fk">FK→${HR_FK[t][k]}</span>` : ""}<span>${k}</span><span class="tip">${kacis(v.tipler?.[i] || "")}</span></li>`).join("")}</ul>
           <button class="kucuk ornek" data-t="${t}" style="margin-top:10px">İlk 5 satırı göster</button>
           <div class="ornek-alan"></div>

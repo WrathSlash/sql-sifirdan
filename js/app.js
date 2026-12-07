@@ -1,7 +1,7 @@
 // Uygulama: adres çubuğu yönlendirici + üst kısım (kurs menüsü, arama, odak sayacı, tema, kurs sekmeleri, ilerleme).
 // Adresler: #/ (ana sayfa), #/ogrenim, #/hakkinda, #/aktar?v=…, #/<kurs> (kurs sayfası), #/<kurs>/ders/5, #/<kurs>/bugun,
 // #/<kurs>/plan|alistirma|tekrar|sinav|alan|sema|kopya|ara|bildirimler. Kursun özelliği yoksa o sekme de yok.
-import { SITE, KATALOG, K, KB, Y, $, $$, durum, vadesiGelen, iki, bildir, kacis, kursAc, sonKurs, durumOku } from "./ortak.js";
+import { SITE, KATALOG, K, KB, Y, $, $$, durum, vadesiGelen, iki, bildir, kacis, kursAc, sonKurs, durumOku, gecis, gecisArtir } from "./ortak.js";
 import { anaSayfa } from "./sayfalar/ana.js";
 import { planSayfasi } from "./sayfalar/plan.js";
 import { dersListesi, dersSayfasi } from "./sayfalar/ders.js";
@@ -16,6 +16,7 @@ import { bildirimSayfasi, hakkindaSayfasi, aktarSayfasi } from "./sayfalar/bildi
 import { siteAnaSayfa, ogrenimSayfasi } from "./sayfalar/site.js";
 
 let temizle = null;   // açık sayfanın kapanış işi (ör. video zamanlayıcısı)
+let sayfaBaslik = document.title;   // yönlendiricinin son verdiği sekme başlığı (odak sayacı durunca buna döner)
 
 // Kursun sekmeleri: özelliğe göre. "yol" adresin ikinci parçası ("" = kurs sayfası).
 const SEKMELER = [
@@ -57,17 +58,20 @@ const bulunamadi = (main) => {
 };
 
 async function yonlendir() {
+  const no = gecisArtir();
   if (temizle) { try { temizle(); } catch (_) {} temizle = null; }
+  // Sayfa beklerken (veri, oynatıcı) kullanıcı başka sayfaya geçtiyse: eski sayfanın işini kapat, yeni sayfaya dokunma
+  const kur = (t) => { if (no === gecis) temizle = t; else if (typeof t === "function") { try { t(true); } catch (_) {} } };
   acilirlariKapat();
   document.body.classList.remove("odak-modu", "oynatici-sayfa", "mufredat-kapali");
   const { p, q } = yolCoz();
   const main = $("#icerik");
   let ad = "", aktif = null;   // aktif: kurs sekmesinin yolu; null = sekmesi olmayan sayfa
   try {
-    if (!p.length) { temizle = await siteAnaSayfa(main); }
-    else if (p[0] === "ogrenim") { ad = "Öğrenim içeriğim"; temizle = await ogrenimSayfasi(main); }
-    else if (p[0] === "hakkinda") { if (!KB) await kursAc(sonKurs()); ad = "Hakkında"; temizle = hakkindaSayfasi(main); }
-    else if (p[0] === "aktar") { ad = "İlerlemeyi taşı"; temizle = await aktarSayfasi(main, q.get("v") || ""); }
+    if (!p.length) { kur(await siteAnaSayfa(main)); }
+    else if (p[0] === "ogrenim") { ad = "Öğrenim içeriğim"; kur(await ogrenimSayfasi(main)); }
+    else if (p[0] === "hakkinda") { if (!KB) await kursAc(sonKurs()); if (no !== gecis) return; ad = "Hakkında"; kur(hakkindaSayfasi(main)); }
+    else if (p[0] === "aktar") { ad = "İlerlemeyi taşı"; kur(await aktarSayfasi(main, q.get("v") || "")); }
     else if (p[0] === "bildirimler") { location.replace(`#/${KB?.id || sonKurs()}/bildirimler`); return; }   // eski adres
     else if (KATALOG.some((k) => k.id === p[0])) {
       if (KB?.id !== p[0]) {
@@ -76,19 +80,23 @@ async function yonlendir() {
         $("#kurs-cubuk").hidden = false; $("#kurs-cubuk-ad").textContent = KATALOG.find((k) => k.id === p[0]).ad;
       }
       await kursAc(p[0]);
+      if (no !== gecis) return;
       const s = SEKMELER.find((x) => x.yol === (p[1] || ""));
-      if (!p[1]) { aktif = ""; ad = "Genel bakış"; temizle = dersListesi(main); }
-      else if (p[1] === "ders" && p[2] !== undefined) { const d = K.dersler.find((x) => x.no === +p[2]); ad = d ? `${d.baslik}, Ders ${iki(d.no)}` : "Ders"; temizle = await dersSayfasi(main, +p[2], +(q.get("t") || 0) || 0); }
-      else if (KURS_SAYFALARI[p[1]] && (!s || sekmeVar(s))) { aktif = s ? s.yol : null; ad = KURS_SAYFALARI[p[1]][0]; temizle = await KURS_SAYFALARI[p[1]][1](main, q); }
-      else temizle = bulunamadi(main);
+      if (!p[1]) { aktif = ""; ad = "Genel bakış"; kur(dersListesi(main)); }
+      else if (p[1] === "ders" && p[2] !== undefined) { const d = K.dersler.find((x) => x.no === +p[2]); ad = d ? `${d.baslik}, Ders ${iki(d.no)}` : "Ders"; kur(await dersSayfasi(main, +p[2], +(q.get("t") || 0) || 0)); }
+      else if (KURS_SAYFALARI[p[1]] && (!s || sekmeVar(s))) { aktif = s ? s.yol : null; ad = KURS_SAYFALARI[p[1]][0]; kur(await KURS_SAYFALARI[p[1]][1](main, q)); }
+      else kur(bulunamadi(main));
     }
-    else temizle = bulunamadi(main);
+    else kur(bulunamadi(main));
   } catch (e) {
+    if (no !== gecis) return;
     main.innerHTML = `<div class="kart bos-sayfa"><h1>Sayfa açılamadı</h1><div class="mesaj hata">${kacis(e.message || e)}</div><button class="ana" id="yeniden">Yeniden dene</button></div>`;
     $("#yeniden").onclick = yonlendir;
   }
+  if (no !== gecis) return;
   const kursta = !!KB && p[0] === KB.id;
-  document.title = kursta ? (aktif === "" ? `${KB.ad} | ${SITE.ad}` : `${ad} | ${KB.ad}`) : ad ? `${ad} | ${SITE.ad}` : SITE.ad;
+  sayfaBaslik = kursta ? (aktif === "" ? `${KB.ad} | ${SITE.ad}` : `${ad} | ${KB.ad}`) : ad ? `${ad} | ${SITE.ad}` : SITE.ad;
+  document.title = sayfaBaslik;
   kursCubugu(kursta, aktif);
   $$("[data-site]").forEach((a) => { const on = a.dataset.site === (p[0] || ""); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   if (!(p[1] === "ders" && q.get("t"))) window.scrollTo(0, 0);
@@ -172,35 +180,39 @@ acilirKur($("#odak-ac"), $("#odak"));
 acilirKur($("#menu-btn"), $("#mobil-panel"), (panel) => {
   panel.innerHTML = `<nav aria-label="Menü"><p class="acilir-baslik">Kurslar</p><ul>${KATALOG.map((k) => `<li><a href="#/${k.id}">${kacis(k.ad)}</a></li>`).join("")}</ul>
     <p class="acilir-baslik ayrac">Pratik</p>${pratikHtml()}
-    <ul class="ayrac"><li><a href="#/ogrenim">Öğrenim içeriğim</a></li><li><a href="#/bildirimler">Hata bildirimlerin</a></li><li><a href="#/hakkinda">Hakkında ve yedek</a></li></ul></nav>`;
+    <ul class="ayrac"><li><a href="#/ogrenim">Öğrenim içeriğim</a></li><li><a href="#/bildirimler">Hata bildirimlerin</a></li><li><a href="#/hakkinda">Hakkında, yedek ve lisanslar</a></li></ul></nav>`;
 });
 for (const id of ["#mobil-panel", "#kurslar-panel", "#pratik-panel"]) $(id).addEventListener("click", (e) => { if (e.target.closest("a")) acilirlariKapat(); });
 
 // ---------- odak sayacı (25 dk çalış / 5 dk mola; "10 dakika" kısa blok) ----------
 // alert() yok: sayfayı kilitlemeden üstte şerit + sekme başlığı.
+// 2026-12-07 denetim: (1) sayaç her saniye kalan-- yapıyordu; Chrome gizli sekmede zincirleme zamanlayıcıyı dakikada bire
+// indirince 25 dakika saatlerce sürebiliyordu → artık bitiş anına göre hesaplanır (sınav sayacı gibi). (2) Durunca başlık,
+// sayaç başlarken açık olan sayfanınkine dönüyordu; artık yönlendiricinin o anki başlığına (sayfaBaslik) döner.
 const odak = (() => {
-  let kalan = 25 * 60, mola = false, z = null, blok = 25, eskiBaslik = "";
+  let kalan = 25 * 60, mola = false, z = null, blok = 25, bitis = 0;
+  const hesapla = () => { kalan = Math.max(0, Math.ceil((bitis - Date.now()) / 1000)); };
   const dugme = $("#odak-ac"), serit = $("#odak-serit");
   const yaz = () => {
     const m = `${iki(Math.floor(kalan / 60))}:${iki(kalan % 60)}`;
     $("#odak-sure").textContent = m;
     dugme.classList.toggle("calisiyor", !!z && !mola); dugme.classList.toggle("mola", !!z && mola);
     dugme.setAttribute("aria-label", z ? `Odak sayacı: ${mola ? "mola" : "çalışma"}, ${m} kaldı` : "Odak sayacı");
-    if (z) document.title = `${mola ? "Mola" : "Odak"} ${m}`;
-    else if (eskiBaslik) { document.title = eskiBaslik; eskiBaslik = ""; }
+    document.title = z ? `${mola ? "Mola" : "Odak"} ${m}` : sayfaBaslik;
   };
   const seritGoster = (metin, yazi, fn) => {
     serit.textContent = metin; serit.hidden = false;
     if (yazi) { const b = document.createElement("button"); b.className = "kucuk"; b.textContent = yazi; b.onclick = () => { serit.hidden = true; fn(); }; serit.appendChild(b); }
   };
-  const dur = () => { clearInterval(z); z = null; $("#odak-btn").textContent = "Devam et"; yaz(); };
+  const dur = () => { if (z) hesapla(); clearInterval(z); z = null; $("#odak-btn").textContent = "Devam et"; yaz(); };
   const basla = () => {
     serit.hidden = true;
-    if (!z && !eskiBaslik) eskiBaslik = document.title;
     $("#odak-btn").textContent = "Duraklat";
     clearInterval(z);
+    bitis = Date.now() + kalan * 1000;
     z = setInterval(() => {
-      if (--kalan > 0) return yaz();
+      hesapla();
+      if (kalan > 0) return yaz();
       clearInterval(z); z = null;
       if (!mola) { mola = true; kalan = 5 * 60; seritGoster(`${blok} dakika bitti. 5 dakika mola ver: kalk, su iç, ekrandan uzaklaş.`, "Molayı başlat", basla); }
       else { mola = false; blok = 25; kalan = 25 * 60; seritGoster("Mola bitti. Sıradaki 25 dakika hazır.", "Başla", basla); }
@@ -237,6 +249,8 @@ $("#site-aciklama").textContent = SITE.aciklama;
 $("#alt-kurs-liste").innerHTML = KATALOG.map((k) => `<li><a href="#/${k.id}">${kacis(k.ad)}</a></li>`).join("");
 
 document.addEventListener("durum", ustGuncelle);
+// Düğmelerdeki yakalanmamış hatalar sessiz kalmasın (ör. SQL motoru çevrimdışıyken inemedi)
+addEventListener("unhandledrejection", (e) => { const m = e.reason?.message || ""; if (m.startsWith("SQL motoru")) { e.preventDefault(); bildir(m, 7000); } });
 window.addEventListener("hashchange", yonlendir);
 yonlendir();
 

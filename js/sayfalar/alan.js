@@ -1,5 +1,5 @@
 // SQL Alanı: okuldaki SQL Developer gibi serbest sorgu (gerçek HR verisi, Oracle hata kalıpları)
-import { Y, K, $, kacis, sonucHtml, editorBagla, motorHazir, motor, LAKAP } from "../ortak.js";
+import { Y, K, $, kacis, sonucHtml, editorBagla, motorHazir, motorBekle, motor, LAKAP } from "../ortak.js";
 
 const ORNEK = "SELECT e.first_name, e.last_name, e.salary\nFROM employees e\nWHERE e.salary > 10000\nORDER BY e.salary DESC";
 const ANAHTAR = "dersSitesi:sql:alan";
@@ -24,8 +24,8 @@ export function alanSayfasi(main, q) {
       </div>
     </div>`;
   const ta = $("#alan-editor");
-  motorHazir.then(() => { $("#motor-durum") && ($("#motor-durum").textContent = "Hazır. Gerçek HR verisi, 107 çalışan."); }).catch((e) => { $("#motor-durum").textContent = "Motor yüklenemedi: " + e; });
-  const calistir = async () => { await motorHazir; try { localStorage.setItem(ANAHTAR, ta.value); } catch (_) {} $("#alan-sonuc").innerHTML = sonucHtml(motor.calistir(ta.value)); };
+  motorHazir.then(() => { $("#motor-durum") && ($("#motor-durum").textContent = `Hazır. Gerçek HR verisi, ${K.hr.employees.satirlar.length} çalışan.`); }).catch((e) => { $("#motor-durum") && ($("#motor-durum").textContent = e.message || String(e)); });
+  const calistir = async () => { await motorBekle(); try { localStorage.setItem(ANAHTAR, ta.value); } catch (_) {} $("#alan-sonuc").innerHTML = sonucHtml(motor.calistir(ta.value)); };
   editorBagla(ta, calistir);
   $("#alan-calistir").onclick = calistir;
   $("#alan-temizle").onclick = () => { ta.value = ""; ta.focus(); };

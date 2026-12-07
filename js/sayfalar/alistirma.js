@@ -1,6 +1,6 @@
 // Alıştırma ve test kartları (her yerde aynı bileşen) + Alıştırma merkezi (sekmeler: video alıştırmaları, satır sıralama,
 // hatayı bul, final soruları, konu kartları)
-import { Y, K, KB, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorHazir, motor, semaDugmesi, isaretle, sekmeKur, karistir } from "../ortak.js";
+import { Y, K, KB, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, kontrolEt, deftereEkle, motorBekle, motor, semaDugmesi, isaretle, sekmeKur, karistir, sikSirasi } from "../ortak.js";
 import { siralamaKart, hatabulKart, finalKart, konuKart, ekCozuldu } from "./ek.js";
 
 // a: {id, ders?, soru, ipucu, cevap, sirali, aciklama?}
@@ -25,7 +25,7 @@ export function alistirmaKart(kap, a, sayac, sec = {}) {
       ${a.aciklama ? `<p>${md(a.aciklama)}</p>` : ""}</div>`;
   const ta = $("textarea", kap);
   let cevapGoruldu = false;
-  const calistir = async () => { await motorHazir; $(".sonuc-alan", kap).innerHTML = sonucHtml(motor.calistir(ta.value)); };
+  const calistir = async () => { await motorBekle(); $(".sonuc-alan", kap).innerHTML = sonucHtml(motor.calistir(ta.value)); };
   editorBagla(ta, calistir);
   $(".calistir", kap).onclick = calistir;
   $(".kontrol", kap).onclick = async () => {
@@ -34,16 +34,16 @@ export function alistirmaKart(kap, a, sayac, sec = {}) {
     $(".geri-bildirim", kap).innerHTML = `<div class="mesaj ${k.dogru ? "dogru" : "yanlis"}">${kacis(k.mesaj)}</div>${k.dogru && a.aciklama ? `<p>${md(a.aciklama)}</p>` : ""}`;
     if (k.dogru) { isaretle(); if (!cevapGoruldu) { depo[anahtar] = true; kaydet(); } }
     else if (ta.value.trim() && !r.hata) deftereEkle(tur, a.id);   // mantık hatası → tekrar defterine
-    sec.sonuc?.(k.dogru);
+    sec.sonuc?.(k.dogru && !cevapGoruldu);   // 2026-12-07: cevaba bakıp yazmak tekrarda "aralık uzadı" sayılmasın
   };
-  $(".cevap-btn", kap).onclick = () => { $(".cevap", kap).hidden = false; if (!depo[anahtar]) { cevapGoruldu = true; deftereEkle(tur, a.id); } };
+  $(".cevap-btn", kap).onclick = () => { $(".cevap", kap).hidden = false; cevapGoruldu = true; if (!depo[anahtar]) deftereEkle(tur, a.id); };
   $(".sema-btn", kap).onclick = semaDugmesi;
   if ($(".ipucu-btn", kap)) $(".ipucu-btn", kap).onclick = () => { $(".ipucu-kutu", kap).hidden = false; };
 }
 
 // t: {id, ders, soru, secenekler, dogru, aciklama}
 export function testKart(kap, t, sayac, sec = {}) {
-  const sira = t.secenekler.map((_, i) => i);
+  const sira = sikSirasi(t);
   const ciz = (secim) => {
     kap.innerHTML = `<div class="adim-say">${kacis(sayac)}, Ders ${iki(t.ders)}</div><div class="soru">${md(t.soru)}</div>`
       + sira.map((s) => `<button class="secenek ${secim === null ? "" : s === t.dogru ? "dogru" : s === secim ? "yanlis" : ""}" data-s="${s}" ${secim !== null ? "disabled" : ""}>${md(t.secenekler[s])}</button>`).join("")
@@ -125,14 +125,18 @@ function gezgin(pan, T, dersFiltre) {
   const goster = () => {
     $(".sayac-cozulen", pan).textContent = cozulenYazi();
     const l = liste();
+    // 2026-12-07 denetim: uçta "Önceki/Sonraki" kartı yeniden çizip editöre yazılanı siliyordu → uçlarda düğme kapalı
+    $(".g-onceki", pan).disabled = !l.length || sira <= 0; $(".g-sonraki", pan).disabled = !l.length || sira >= l.length - 1;
     if (!l.length) { $(".g-kart", pan).innerHTML = `<div class="kart">Bu seçimde soru yok.${filtre === "cozulmemis" ? " Hepsini bitirmişsin." : ""}</div>`; $(".g-sayac", pan).textContent = ""; return; }
     sira = Math.max(0, Math.min(sira, l.length - 1));
+    $(".g-onceki", pan).disabled = sira <= 0; $(".g-sonraki", pan).disabled = sira >= l.length - 1;
     $(".g-sayac", pan).textContent = `${sira + 1}/${l.length}`;
     const div = document.createElement("div"); if (T.ad !== "kart") div.className = "kart"; $(".g-kart", pan).replaceChildren(div);
     T.ciz(div, l[sira], `${sira + 1}/${l.length}`, { sonuc: () => { $(".sayac-cozulen", pan).textContent = cozulenYazi(); } });
   };
   sel.onchange = (e) => { filtre = e.target.value; sira = 0; goster(); };
-  $(".g-onceki", pan).onclick = () => { sira--; goster(); };
-  $(".g-sonraki", pan).onclick = () => { sira++; goster(); };
+  const odakKoru = (b, o) => { if (b.disabled) $(o, pan).focus(); };   // kapanan düğmeden odak düşmesin
+  $(".g-onceki", pan).onclick = (e) => { if (sira > 0) { sira--; goster(); odakKoru(e.currentTarget, ".g-sonraki"); } };
+  $(".g-sonraki", pan).onclick = (e) => { if (sira < liste().length - 1) { sira++; goster(); odakKoru(e.currentTarget, ".g-onceki"); } };
   goster();
 }

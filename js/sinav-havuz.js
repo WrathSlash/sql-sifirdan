@@ -50,7 +50,8 @@ const klasikSeviye = (o, p) => (o.altSorgu || o.having || o.tablo >= 3 || p > 6 
 // Hocanın kodu soru metniyle uyuşmuyor (not25 sayı istiyor, kod kişileri tek tek listeliyor; SQL43-a2 en düşüklerin ortalamasını istiyor,
 // kod her iş türünün ortalamasını veriyor). Derste anlatılıyor, ama deneme sınavında soru ile cevap çelişir.
 const SINAVDAN_CIKAR = new Set(["sinav:not25", "alistirma:SQL43-a2"]);
-const SINAVA_UYMAZ =new Set(["SQL00-a13", "SQL00-a14", "SQL01-a17", "SQL02-a17", "SQL02-a18", "SQL35-a12", "SQL38-a13"]);
+// SQL11-a17: beklenen sonuç BOŞ ("prim almayan biri var mı?" → yok); boş dönen her yanlış sorgu da doğru sayılırdı (2026-12-06 denetim)
+const SINAVA_UYMAZ = new Set(["SQL00-a13", "SQL00-a14", "SQL01-a17", "SQL02-a17", "SQL02-a18", "SQL11-a17", "SQL35-a12", "SQL38-a13"]);
 // "Ek soru 2:", "**Dene 3 (zor):**", "**Soru 3:**" gibi video içi etiketleri sınav kâğıdından at
 export const soruTemizle = (s) => String(s).replace(/^\s*(\*\*)?\d+\.\1\s+/, "").replace(/^\s*(\*\*)?(Ek soru[^:*]{0,20}|Dene \d[^:*]{0,12}|(?:Vize )?Soru \d+[^:*]{0,25}|Toplama notları \d+|Geçen dersten hatırla|Hatırla[^:*]{0,30})\s*:\s*\1\s*/i, "").trim()
   .replace(/^([*`\s]*)(\p{Ll})/u, (_, on, h) => on + h.toLocaleUpperCase("tr"));   // kâğıtta cümle büyük harfle başlasın

@@ -35,8 +35,10 @@ export function tekrarSayfasi(main) {
     const div = document.createElement("div"); if (tur !== "kart") div.className = "kart"; kap.replaceChildren(div);
     const sayac = `Tekrar ${sira + 1}/${liste.length}, ${TUR_AD[tur] || "Alıştırma"}`;
     let cevaplandi = false;
+    const yanlisOnce = durum.defter[k]?.yanlis;   // kart kendi deftereEkle'siyle de sayabiliyor; tekrar başına tek yanlış
     const sonuc = (dogru) => {
       if (cevaplandi) return; cevaplandi = true;
+      if (durum.defter[k] && yanlisOnce !== undefined) durum.defter[k].yanlis = yanlisOnce;
       tekrarCevabi(k, dogru);
       const d = document.createElement("div"); d.className = "dugmeler";
       d.innerHTML = `<button class="ana">Sıradaki</button><span class="soluk">${dogru ? "Aralık uzadı." : "Yarın tekrar gelecek."}</span>`;

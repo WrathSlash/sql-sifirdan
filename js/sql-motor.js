@@ -49,6 +49,26 @@ const ORA = {
   NVL(a, b) {
     return a === null || a === undefined ? b : a;
   },
+  // 2026-12-06 denetim: Oracle'da var, motorda yoktu ("no such function"). Tanımlar docs.oracle.com 19c sqlrf MOD/INITCAP/ADD_MONTHS.
+  MOD(n2, n1) {   // "Returns n2 if n1 is 0." Negatif sayılarda işaret davranışı belgeden DOĞRULANMADI (HR'de negatif yok)
+    if (n2 === null || n1 === null) return null;
+    return Number(n1) === 0 ? Number(n2) : Number(n2) % Number(n1);
+  },
+  INITCAP(s) {   // her kelimenin ilk harfi büyük, diğerleri küçük; harf/rakam dışı karakter kelimeyi ayırır
+    if (s === null || s === undefined) return null;
+    return String(s).toLowerCase().replace(/(^|[^\p{L}\p{N}])(\p{L})/gu, (_, on, h) => on + h.toUpperCase());
+  },
+  ADD_MONTHS(x, n) {   // ayın son günüyse ya da hedef ay kısaysa sonuç hedef ayın son günü
+    const t = tarihOku(x);
+    if (!t || n === null) return null;
+    const toplam = t.y * 12 + (t.a - 1) + Math.trunc(Number(n)), y = Math.floor(toplam / 12), a = (toplam % 12) + 1;
+    const ayinSonu = (yy, aa) => new Date(yy, aa, 0).getDate();
+    const g = t.g === ayinSonu(t.y, t.a) ? ayinSonu(y, a) : Math.min(t.g, ayinSonu(y, a));
+    return `${y}-${iki(a)}-${iki(g)}` + (/ /.test(x) ? ` ${iki(t.s)}:${iki(t.d)}:${iki(t.sn)}` : "");
+  },
+  ORA_NN(x) {   // || için: Oracle'da NULL ile birleştirme diğer parçayı verir (sqlrf Concatenation Operator)
+    return x === null || x === undefined ? "" : x;
+  },
 };
 
 // ---- metin yardımcıları: tırnak içlerini maskele, parantez derinliğine göre böl ----
@@ -194,9 +214,98 @@ function tekSatirAltSorgular(s) {
   return sonuc;
 }
 
+// ---- 2026-12-07 denetim eklemeleri (hr-veri.py'de AYNI: yorum_sil, to_char_sayi, birlestirme_null, satir_siniri) ----
+// Yorumları (-- satır sonuna kadar, /* */) boşlukla değiştirir; tırnak içine dokunmaz. Önceden "-- Soru 1" ile başlayan
+// sorgu "yalnız SELECT çalışır" hatası veriyordu.
+function yorumSil(sql) {
+  let out = "", i = 0, q = null;
+  while (i < sql.length) {
+    const c = sql[i];
+    if (q) { out += c; if (c === q) q = null; i++; continue; }
+    if (c === "'" || c === '"') { q = c; out += c; i++; continue; }
+    if (c === "-" && sql[i + 1] === "-") { while (i < sql.length && sql[i] !== "\n") { out += " "; i++; } continue; }
+    if (c === "/" && sql[i + 1] === "*") {
+      const son = sql.indexOf("*/", i + 2), bit = son < 0 ? sql.length : son + 2;
+      out += sql.slice(i, bit).replace(/[^\n]/g, " "); i = bit; continue;
+    }
+    out += c; i++;
+  }
+  return out;
+}
+// m[i]'deki parantezin eşini bulur (yön +1 ileri, −1 geri); yoksa -1
+function parantezEsi(m, i, yon) {
+  const ac = yon > 0 ? "(" : ")", kapa = yon > 0 ? ")" : "(";
+  let d = 0;
+  for (let j = i; j >= 0 && j < m.length; j += yon) {
+    if (m[j] === ac) d++;
+    else if (m[j] === kapa && --d === 0) return j;
+  }
+  return -1;
+}
+// Oracle karakter ile sayıyı karşılaştırırken karakteri sayıya çevirir (docs.oracle.com 19c sqlrf Data Type Comparison
+// Rules: "Oracle converts the character data to a numeric value"). TO_CHAR(tarih,'MM') = 6 → Oracle 11 satır, SQLite 0.
+// Yalnız TIRNAKSIZ sayıyla karşılaştırılan TO_CHAR(...) sayıya çevrilir ('06' = '6' Oracle'da da metin karşılaştırmasıdır).
+function toCharSayi(sql) {
+  const m = maskele(sql), ekle = [];
+  const desen = /\bTO_CHAR\s*\(/gi;
+  let x;
+  while ((x = desen.exec(m))) {
+    const bas = x.index, son = parantezEsi(m, x.index + x[0].length - 1, 1);
+    if (son < 0) continue;
+    const sag = /^\s*(=|<>|!=|<=|>=|<|>)\s*-?\d+(\.\d+)?(?![\w.'])/.test(m.slice(son + 1));
+    const sol = /(?:^|[^\w.'])-?\d+(\.\d+)?\s*(=|<>|!=|<=|>=|<|>)\s*$/.test(m.slice(0, bas));
+    if (sag || sol) ekle.push([bas, "("], [son + 1, "+0)"]);
+  }
+  return ekle.sort((a, b) => b[0] - a[0]).reduce((s, [p, t]) => s.slice(0, p) + t + s.slice(p), sql);
+}
+// Oracle'da || NULL'u yok sayar: 'Ali' || NULL = 'Ali' (sqlrf Concatenation Operator); SQLite NULL döndürür.
+// || yanındaki sütun / fonksiyon / parantez parçası ORA_NN(...) ile sarılır (NULL → ''). Bilinen fark: bütün parçalar
+// NULL ise Oracle NULL verir, burada boş metin çıkar (ekranda ikisi de boş görünür).
+const NN_DISI = /^(SELECT|FROM|WHERE|AND|OR|NOT|CASE|WHEN|THEN|ELSE|END|AS|DISTINCT|IN|IS|LIKE|BETWEEN|NULL)$/i;
+function birlestirmeNull(sql) {
+  const m = maskele(sql), araliklar = new Map();
+  const sol = (i) => {
+    while (i > 0 && /\s/.test(m[i - 1])) i--;
+    const bit = i;
+    let k = i;
+    if (m[i - 1] === ")") { k = parantezEsi(m, i - 1, -1); if (k < 0) return null; }
+    while (k > 0 && /[\w.]/.test(m[k - 1])) k--;
+    if (k === bit) return null;
+    const t = m.slice(k, bit);
+    if (/^\d/.test(t) || NN_DISI.test(t) && m[bit - 1] !== ")") return /^NULL$/i.test(t) ? [k, bit] : null;
+    return [k, bit];
+  };
+  const sag = (i) => {
+    while (i < m.length && /\s/.test(m[i])) i++;
+    let k = i;
+    while (k < m.length && /[\w.]/.test(m[k])) k++;
+    const t = m.slice(i, k);
+    if (m[k] === "(") { const p = parantezEsi(m, k, 1); return p < 0 ? null : [i, p + 1]; }
+    if (k === i || /^\d/.test(t)) return null;
+    if (NN_DISI.test(t)) return /^NULL$/i.test(t) ? [i, k] : null;
+    return [i, k];
+  };
+  const desen = /\|\|/g;
+  let x;
+  while ((x = desen.exec(m))) for (const r of [sol(x.index), sag(x.index + 2)]) if (r) araliklar.set(r.join(","), r);
+  const olay = [];
+  for (const [a, b] of araliklar.values()) olay.push([a, "ORA_NN(", 0], [b, ")", 1]);
+  olay.sort((p, q) => q[0] - p[0] || p[2] - q[2]);
+  return olay.reduce((s, [p, t]) => s.slice(0, p) + t + s.slice(p), sql);
+}
+// FETCH FIRST|NEXT n ROW(S) ONLY → LIMIT n (sqlrf SELECT row_limiting_clause; FIRST ile NEXT aynı). PERCENT / WITH TIES yok.
+function satirSiniri(sql) {
+  return sql
+    .replace(/\bOFFSET\s+(\d+)\s+ROWS?\s+FETCH\s+(?:FIRST|NEXT)\s+(\d+)\s+ROWS?\s+ONLY\b/gi, "LIMIT $2 OFFSET $1")
+    .replace(/\bFETCH\s+(?:FIRST|NEXT)\s+(\d+)\s+ROWS?\s+ONLY\b/gi, "LIMIT $1");
+}
+
 function oracleUyarla(sql) {
   let s = sql.trim().replace(/;+\s*$/, "");
+  s = toCharSayi(s);        // tırnak kaldırma kuralından ÖNCE: '6' metin kalmalı
   s = s.replace(/\bSYSDATE\b(?!\s*\()/gi, "SYSDATE()");
+  s = birlestirmeNull(s);
+  s = satirSiniri(s);
   // '80', '114' → Oracle sayıya çevirir (başı 0 olanlar hariç: '06' metin kalır)
   s = s.replace(/'([1-9]\d*)'/g, "$1");
   // = ANY / = SOME (alt sorgu) → IN ; <> ALL / != ALL → NOT IN (hr2: hocanın Clerk sorgusu)
@@ -222,6 +331,7 @@ function nullSirasi(sql) {
     const kes = [bas];
     for (; i < m.length; i++) {
       const ch = m[i];
+      if (derin === 0 && /\W/.test(m[i - 1]) && /^(LIMIT|OFFSET|FETCH)\b/i.test(m.slice(i, i + 7))) break;   // satır sınırı ORDER BY'a dahil değil
       if (ch === "(") derin++;
       else if (ch === ")") { if (derin === 0) break; derin--; }
       else if (ch === "," && derin === 0) kes.push(i + 1);
@@ -251,6 +361,8 @@ function ifadeAl(parca) {
 // ---- Oracle'da HATA veren ama SQLite'ın izin verdiği durumlar ----
 const TOPLAMA = /\b(COUNT|SUM|AVG|MAX|MIN)\s*\(/i;
 const DATE_KOLON = /\b(?:\w+\.)?(hire_date|start_date|end_date)\b/i;
+// HR'de sayı türündeki sütunlar (job_id ve country_id METİN: 'IT_PROG', 'US')
+const SAYI_KOLON = "(?:\\w+\\.)?(?:employee_id|department_id|manager_id|location_id|region_id|salary|min_salary|max_salary|commission_pct)";
 
 function oracleDenetle(sql, sema) {
   const hatalar = [], ipuclari = [];
@@ -316,7 +428,9 @@ function oracleDenetle(sql, sema) {
   }
   // ipuçları (Oracle da aynı sonucu verir ama muhtemelen istediğin bu değil)
   if (/(=|<>|!=)\s*NULL\b/i.test(mask)) ipuclari.push("= NULL hiçbir satır getirmez (Oracle'da da). NULL için IS NULL / IS NOT NULL yaz.");
-  if (/'[1-9]\d*'/.test(sql)) ipuclari.push("Tırnaklı sayı Oracle'da çalışır ama doğrusu tırnaksız: department_id = 80.");
+  // Yalnız SAYI sütunu tırnaklı sayıyla karşılaştırılınca (2026-12-06 denetim: TO_CHAR(...,'YYYY')='2005' metin=metin
+  // karşılaştırmasıdır ve hocanın kalıbıdır; eski /'[1-9]\d*'/ deseni ona da "tırnaksız yaz" diyordu).
+  if (new RegExp(`\\b${SAYI_KOLON}\\s*(=|<>|!=|<=|>=|<|>)\\s*'\\d+(\\.\\d+)?'`, "i").test(sql)) ipuclari.push("Tırnaklı sayı Oracle'da çalışır ama doğrusu tırnaksız: department_id = 80.");
   if (/\|\|\s*''\s*\|\|/.test(sql)) ipuclari.push("'' (bitişik tırnak) boşluk eklemez → StevenKing. Boşluk için ' ' yaz.");
   return { hatalar, ipuclari };
 }
@@ -348,6 +462,10 @@ class SqlMotoru {
     db.create_function("TRUNC", (x) => ORA.TRUNC(x, 0));
     db.create_function("TRUNC2", (x, d) => ORA.TRUNC(x, d));
     db.create_function("NVL", (a, b) => ORA.NVL(a, b));
+    db.create_function("MOD", (a, b) => ORA.MOD(a, b));
+    db.create_function("INITCAP", (s) => ORA.INITCAP(s));
+    db.create_function("ADD_MONTHS", (x, n) => ORA.ADD_MONTHS(x, n));
+    db.create_function("ORA_NN", (x) => ORA.ORA_NN(x));
     for (const [ad, t] of Object.entries(hr)) {
       // Oracle HR'de countries index-organized: SELECT * ülke koduna göre sıralı gelir
       const iot = ad === "countries" ? ", PRIMARY KEY (country_id)) WITHOUT ROWID" : ")";
@@ -362,8 +480,12 @@ class SqlMotoru {
 
   // Tek sorgu çalıştır → {kolonlar, satirlar, hata, ipuclari}
   calistir(sql) {
-    const ham = sql.trim().replace(/;+\s*$/, "");
+    let ham = yorumSil(String(sql)).trim().replace(/;+\s*$/, "").trim();
     if (!ham) return { hata: "Önce bir sorgu yaz." };
+    // Birden çok sorgu: önceden yalnız ilki SESSİZCE çalışıyordu → ilki çalışır, ipucu söylenir
+    const nv = maskele(ham).indexOf(";");
+    const cokluIpucu = nv >= 0 ? "Birden çok sorgu yazdın; yalnız ilki çalıştı. Her seferinde tek sorgu çalıştır." : null;
+    if (nv >= 0) ham = ham.slice(0, nv).trim();
     const desc = ham.match(/^DESC(?:RIBE)?\s+(\w+)$/i);
     if (desc) {
       const t = this.sema[desc[1].toLowerCase()];
@@ -377,6 +499,7 @@ class SqlMotoru {
     }
     if (!/^\s*(SELECT|WITH)\b/i.test(ham)) return { hata: "Bu alıştırma ortamında yalnız SELECT (ve DESC) sorguları çalışır." };
     const den = oracleDenetle(ham, this.sema);
+    if (cokluIpucu) den.ipuclari.unshift(cokluIpucu);
     if (den.hatalar.length) return { hata: den.hatalar[0], ipuclari: den.ipuclari };
     try {
       const uyarlanmis = oracleUyarla(ham);
@@ -386,12 +509,15 @@ class SqlMotoru {
         if (n > 1) return { hata: `ORA-01427: single-row subquery returns more than one row. Alt sorgu ${n} satır döndürdü ama =, <, > tek değer bekler. Birden çok değer için IN (ya da = ANY) kullan.`, ipuclari: den.ipuclari };
       }
       const r = this.db.exec(uyarlanmis);
-      if (!r.length) return { kolonlar: [], satirlar: [], ipuclari: den.ipuclari };
-      const kolonlar = r[0].columns.map((k) => {
+      const adlar = (sutunlar) => sutunlar.map((k) => {
         const geri = k.replace(/SYSDATE\(\)/gi, "SYSDATE").replace(/TO_CHAR1/gi, "TO_CHAR").replace(/TRUNC2/gi, "TRUNC");
         // Oracle: tırnaksız adlar BÜYÜK harf; çift tırnaklı takma ad olduğu gibi
         return new RegExp(`"${geri.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`).test(ham) ? geri : geri.toUpperCase();
       });
+      // Boş sonuçta exec sütun döndürmez; sütunlar hazırlanmış sorgudan alınır (2026-12-06 denetim: sütunsuz boş sonuç,
+      // 0 satır beklenen soruda her boş sorguyu "doğru" yapıyordu)
+      if (!r.length) { const st = this.db.prepare(uyarlanmis); const k = st.getColumnNames(); st.free(); return { kolonlar: adlar(k), satirlar: [], ipuclari: den.ipuclari }; }
+      const kolonlar = adlar(r[0].columns);
       const ipuclari = [...den.ipuclari];
       const tabloSay = (cumleler(ham).FROM || "").split(/,|\bJOIN\b/i).length;
       if (tabloSay > 1 && r[0].values.length >= 1000)
@@ -405,6 +531,9 @@ class SqlMotoru {
   // Kullanıcının sonucu referansla aynı mı? Sütun adları ve sütun sırası önemsiz; değerler aynı olmalı.
   karsilastir(kul, ref, sirali) {
     if (kul.hata) return { dogru: false, mesaj: "Sorgu hata verdi." };
+    // Beklenen sonuç boşsa "boş geldi" bir şey kanıtlamaz: = NULL her zaman boş döner
+    if (!ref.satirlar.length && !kul.satirlar.length && (kul.ipuclari || []).some((x) => x.startsWith("= NULL")))
+      return { dogru: false, mesaj: "Sonuç boş, ama sebebi = NULL: = NULL hiçbir zaman satır getirmez. NULL için IS NULL yaz." };
     const nd = (v) => (v === null ? "∅" : typeof v === "number" ? String(Math.round(v * 100) / 100) : String(v).trim());
     if (kul.satirlar.length !== ref.satirlar.length)
       return { dogru: false, mesaj: `Satır sayısı farklı: senin sonucun ${kul.satirlar.length}, beklenen ${ref.satirlar.length}. Şartlarını (WHERE / eşleşme) kontrol et.` };

@@ -1,7 +1,7 @@
 // Kurs sayfası (tanıtım + müfredat) ve ders oynatıcısı (video solda, müfredat sağda, sekmeler altta).
 // Oynatıcı: Bunny Stream (player.js) önce, YouTube yedek. Döküm, bölümler, "dur ve dene" otomatik durdurma, mini testler,
 // alıştırmalar, zaman damgalı notlar, hata bildir, geri sarma kaydı ("zorlandığın yerler").
-import { Y, K, KB, saatSayi, $, $$, durum, kaydet, kacis, md, dersAdi, sureYaz, zaman, bildir, modalAc, modalKapat, iki, isaretle, dk, sekmeKur, planSirasi, dersNo, bolumler } from "../ortak.js";
+import { Y, K, KB, saatSayi, $, $$, durum, kaydet, kacis, md, dersAdi, sureYaz, zaman, bildir, modalAc, modalKapat, iki, isaretle, dk, sekmeKur, planSirasi, dersNo, bolumler, gecis, HIZLAR } from "../ortak.js";
 import { alistirmaKart, testKart } from "./alistirma.js";
 import { siradakiDers } from "./ana.js";
 
@@ -147,14 +147,17 @@ export async function dersSayfasi(main, no, baslangic) {
   if (!d) { main.innerHTML = `<div class="kart bos-sayfa"><h1>Ders bulunamadı</h1><p class="soluk">${Number.isInteger(no) ? `Bu kursta ${no} numaralı ders yok.` : "Adreste geçerli bir ders numarası yok."}</p><a class="dugme ana" href="${Y}">Kurs sayfasına dön</a></div>`; return null; }
   durum.sonDers = no; kaydet();
   document.body.classList.add("oynatici-sayfa");
+  const n = gecis;
   const Z = (await zaman())[`ders${iki(no)}`] || { cumleler: [], bolumler: [], sure: d.sure || 0 };
+  if (n !== gecis) return null;   // beklerken başka sayfaya geçildi
   const alist = (K.alistirmalar || []).filter((a) => a.ders === no);
   const testler = (K.testler || []).filter((t) => t.ders === no);
   const notlar = (durum.notlar[d.id] ||= []);
   // "dur ve dene" duraklama noktaları: alıştırmanın sahnesindeki "Videoyu durdur ve yaz." cümlesinin sonu
   const durlar = alist.map((a) => {
     const sahne = +a.id.split("-a")[1];
-    const c = Z.cumleler.find((x) => x.sahne === sahne && /durdur/i.test(x.m)) || Z.cumleler.find((x) => x.sahne === sahne);
+    // "Videoyu durdur ve yaz." ya da kısa "Yaz." (ders 03, 06, 07'deki ikinci sorular); ikisi de yoksa sahnenin ilk cümlesi
+    const c = Z.cumleler.find((x) => x.sahne === sahne && /durdur|^yaz\.?$/i.test(x.m.trim())) || Z.cumleler.find((x) => x.sahne === sahne);
     return c ? { t: c.s, a } : null;
   }).filter(Boolean).sort((x, y) => x.t - y.t);
   // "Sonraki" plan sırasını izler (Plan sayfası ve müfredatla aynı yol)
@@ -170,7 +173,7 @@ export async function dersSayfasi(main, no, baslangic) {
         <div class="video-araclar">
           <button class="kucuk" data-v="geri" title="10 saniye geri (J)">−10 sn</button>
           <button class="kucuk" data-v="ileri" title="10 saniye ileri (L)">+10 sn</button>
-          <select id="hiz" aria-label="Oynatma hızı">${[1, 1.25, 1.5].map((h) => `<option value="${h}" ${durum.ayar.hiz === h ? "selected" : ""}>${h.toLocaleString("tr-TR")}×</option>`).join("")}</select>
+          <select id="hiz" aria-label="Oynatma hızı">${HIZLAR.map((h) => `<option value="${h}" ${durum.ayar.hiz === h ? "selected" : ""}>${h.toLocaleString("tr-TR")}×</option>`).join("")}</select>
           <label><input type="checkbox" id="oto-dur" ${durum.ayar.otoDur ? "checked" : ""}> Dur ve dene'de otomatik durdur</label>
           <span style="flex:1"></span>
           <button class="kucuk sade" id="odak-modu" title="Menüyü ve müfredatı gizler (O)">Odak modu</button>
@@ -180,7 +183,7 @@ export async function dersSayfasi(main, no, baslangic) {
         <div class="oyn-icerik">
           <div class="yol"><a href="${Y}">${kacis(KB.ad)}</a><span aria-hidden="true">/</span>${kacis(bolum?.ad || "")}<span aria-hidden="true">/</span>${dersAdi(no)}</div>
           <h1>${kacis(d.baslik)}</h1>
-          <p class="ders-alt">${kacis(d.alt)}</p>
+          ${d.alt ? `<p class="ders-alt">${kacis(d.alt)}</p>` : ""}
           <div id="dur-alan"></div>
           <div class="sekmeler" role="tablist" aria-label="Ders bölümleri">
             ${sekme("genel", "Genel bakış")}${sekme("dokum", "Döküm")}${sekme("bolum", "Bölümler", Z.bolumler.length)}
@@ -298,6 +301,9 @@ export async function dersSayfasi(main, no, baslangic) {
     $("#dur-alan").scrollIntoView({ behavior: "smooth", block: "start" });
     setTimeout(() => $("#dur-kart textarea")?.focus(), 300);
   };
+  // Sona %5'ten yakınsa ders bitmiş sayılır, konum 0 kaydedilir: yeniden açınca baştan başlar (2026-12-06 denetim:
+  // bitti() konumu 0 yapıyordu ama durmuş videoda tik() 5 sn sonra sonu yeniden yazıyordu)
+  const konumu = (t) => (Z.sure && t > Z.sure * 0.95 ? 0 : t);
   const tik = () => {
     const t = simdi();
     // döküm vurgusu (yalnız Döküm sekmesi açıkken)
@@ -316,12 +322,18 @@ export async function dersSayfasi(main, no, baslangic) {
     }
     sonT = t;
     if (++kayitSay % 20 === 0 && t > 3) {
-      durum.konum[d.id] = t; if (Z.sure && t > Z.sure * 0.95) durum.izlendi[d.id] = true;
+      durum.konum[d.id] = konumu(t); if (Z.sure && t > Z.sure * 0.95) durum.izlendi[d.id] = true;
       if (oyn?.getPlayerState?.() === 1) isaretle();   // gerçekten izleniyor → bugünün serisi
       kaydet();
     }
   };
 
+  // Sayfa kapanışı. bayat = sayfa hiç tam açılmadan başka sayfaya geçildi: yeni sayfanın gövde sınıflarına dokunma.
+  const kapat = (bayat) => {
+    clearInterval(zamanlayici); document.removeEventListener("keydown", tus);
+    if (bayat !== true) document.body.classList.remove("oynatici-sayfa", "mufredat-kapali");
+    if (oyn) { try { const t = oyn.getCurrentTime(); if (t > 3) { durum.konum[d.id] = konumu(t); kaydet(); } oyn.destroy(); } catch (_) {} }
+  };
   const bitti = () => {
     durum.izlendi[d.id] = true; durum.konum[d.id] = 0; isaretle(); kaydet(); bittiYaz();
     $$(`[data-bitir="${no}"]`).forEach((x) => { x.checked = true; x.closest("li").classList.add("bitti"); });
@@ -331,6 +343,7 @@ export async function dersSayfasi(main, no, baslangic) {
   if (d.bunny) {
     try {
       await pjsHazir();
+      if (n !== gecis) return kapat;
       oyn = bunnyOynatici($("#yt").parentElement, K.bunny, d.bunny, sonT, {
         hazir: (o) => { if (durum.ayar.hiz !== 1) o.setPlaybackRate(durum.ayar.hiz); if (sonT > 0) o.seekTo(sonT); if (baslangic) o.playVideo(); },
         bitti,
@@ -340,6 +353,7 @@ export async function dersSayfasi(main, no, baslangic) {
   } else if (d.youtube) {
     try {
       const YT = await ytHazir();
+      if (n !== gecis) return kapat;
       oyn = new YT.Player("yt", {
         videoId: d.youtube, host: "https://www.youtube-nocookie.com",
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 1, cc_lang_pref: "tr", hl: "tr", start: Math.floor(sonT) },
@@ -351,11 +365,7 @@ export async function dersSayfasi(main, no, baslangic) {
       zamanlayici = setInterval(tik, 250);
     } catch (e) { $("#oynatici").innerHTML = `<div class="video-yok">${kacis(e.message)}</div>`; }
   }
-  return () => {
-    clearInterval(zamanlayici); document.removeEventListener("keydown", tus);
-    document.body.classList.remove("oynatici-sayfa", "mufredat-kapali");
-    if (oyn) { try { const t = oyn.getCurrentTime(); if (t > 3) { durum.konum[d.id] = t; kaydet(); } oyn.destroy(); } catch (_) {} }
-  };
+  return kapat;
 }
 
 const tipAd = (t) => ({ dur: "dur ve dene", test: "mini test", sorgu: "sorgu", karsilastir: "karşılaştırma", maddeler: "", kapak: "", ozet: "" }[t] ?? "");

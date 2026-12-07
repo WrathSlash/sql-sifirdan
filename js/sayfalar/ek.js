@@ -1,6 +1,6 @@
 // Ek çalışma türleri (2026-12-06): satır sıralama (hocanın sınav cevapları satır satır karışık), hatayı bul, final klasik
 // soruları, konu kartları. İçerik araclar/ek-icerik.py ile üretilip gerçek HR verisiyle iki kez doğrulandı (hr-veri + bu motor).
-import { $, durum, kaydet, kacis, md, iki, sonucHtml, motorHazir, motor, deftereEkle, karistir, isaretle } from "../ortak.js";
+import { $, durum, kaydet, kacis, md, iki, sonucHtml, motorBekle, motor, deftereEkle, karistir, isaretle } from "../ortak.js";
 import { alistirmaKart, testKart } from "./alistirma.js";
 
 export const ekCozuldu = (tur, id) => !!durum.ek[`${tur}:${id}`];
@@ -37,25 +37,31 @@ export function siralamaKart(kap, p, sayac, sec = {}) {
   });
   $(".sifirla", kap).onclick = () => { havuz = [...havuzIlk]; cevap = []; ciz(); $(".geri-bildirim", kap).innerHTML = ""; $(".sonuc-alan", kap).innerHTML = ""; };
   let cevapGoruldu = false;
-  $(".cevap-btn", kap).onclick = () => { $(".cevap", kap).hidden = false; if (!ekCozuldu("parsons", p.id)) { cevapGoruldu = true; deftereEkle("parsons", p.id); } };
+  $(".cevap-btn", kap).onclick = () => { $(".cevap", kap).hidden = false; cevapGoruldu = true; if (!ekCozuldu("parsons", p.id)) deftereEkle("parsons", p.id); };
   $(".kontrol", kap).onclick = async () => {
-    await motorHazir;
+    await motorBekle();
     const yaz = (sinif, m) => { $(".geri-bildirim", kap).innerHTML = `<div class="mesaj ${sinif}">${m}</div>`; };
     if (!cevap.length) return yaz("yanlis", "Önce satırları diz.");
     const tuzak = cevap.find((x) => x.i === -1), tam = !tuzak && cevap.length === p.satirlar.length;
     const r = tam ? motor.calistir(cevap.map((x) => x.s).join("\n")) : null;   // eksik/tuzaklı dizilim çalıştırılmaz (kafa karıştıran ikinci hata çıkmasın)
     $(".sonuc-alan", kap).innerHTML = r ? sonucHtml(r) : "";
-    let dogru = false;
+    let dogru = false, yakin = false;
     if (tuzak) yaz("yanlis", `Tuzak satırı kullandın: <code>${kacis(tuzak.s)}</code>. Neden yanlış: ${kacis(p.celdirici.neden)}.`);
     else if (cevap.length < p.satirlar.length) yaz("yanlis", `Eksik: ${p.satirlar.length} satırın hepsi kullanılmalı (şu an ${cevap.length}).`);
     else if (r.hata) yaz("yanlis", "Bu sıra Oracle'da hata verir. Kırmızı mesajı oku: hangi kısım yerinde değil?");
     else {
       const k = motor.karsilastir(r, motor.calistir(p.satirlar.join("\n")), p.sirali);
-      dogru = k.dogru; yaz(dogru ? "dogru" : "yanlis", dogru ? "Doğru sıra. Yazım sırası: SELECT, FROM, JOIN … ON, WHERE, GROUP BY, HAVING, ORDER BY." : kacis(k.mesaj));
+      // Sonuç aynı olsa da hocanın sırası esas (2026-12-06 denetim: AND satırı WHERE'den önce gelince ON'a bağlanıyor,
+      // iki JOIN ya da iki sütun yer değiştiriyordu, hepsine "Doğru sıra" deniyordu).
+      const fark = cevap.findIndex((x, j) => x.s !== p.satirlar[j]);
+      if (k.dogru && fark >= 0) {
+        yakin = true;
+        yaz("ipucu", `Bu sıra da çalışıyor ve sonuç aynı çıkıyor, ama hocanın sırası değil: ${fark + 1}. satırdan sonrası farklı. Sınavda hocanın sırasıyla yaz, bir daha dene.`);
+      } else { dogru = k.dogru; yaz(dogru ? "dogru" : "yanlis", dogru ? "Doğru sıra. Yazım sırası: SELECT, FROM, JOIN … ON, WHERE, GROUP BY, HAVING, ORDER BY." : kacis(k.mesaj)); }
     }
     if (dogru && !cevapGoruldu) cozuldu("parsons", p.id);
-    else if (!dogru) deftereEkle("parsons", p.id);
-    sec.sonuc?.(dogru);
+    else if (!dogru && !yakin) deftereEkle("parsons", p.id);
+    if (!yakin) sec.sonuc?.(dogru && !cevapGoruldu);   // hocanın sırası değilse tekrar modunda da yeniden denesin; cevaba bakıp dizmek tekrarda ilerleme sayılmaz
   };
 }
 

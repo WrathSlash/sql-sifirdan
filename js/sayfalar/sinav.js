@@ -2,7 +2,7 @@
 // Sorular kursun mevcut, doğrulanmış sorularından gelir (sinav-havuz.js zorluğu cevabın SQL'inden ölçer); yeni soru üretilmez.
 // MŞK seviyesi: en zor sorular, kâğıt modu, kısa süre, sert puanlama (msk.js). Kâğıda yazdırılan sınav bu tarayıcıda saklanır,
 // sonra "Kâğıttaki sınavlar" listesinden cevaplar girilip aynı kurallarla puanlanır.
-import { Y, K, KB, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, motorHazir, motor, karistir, deftereEkle, semaDugmesi, bildir } from "../ortak.js";
+import { Y, K, KB, $, durum, kaydet, kacis, md, iki, sonucHtml, editorBagla, motorBekle, motor, karistir, sikSirasi, deftereEkle, semaDugmesi, bildir } from "../ortak.js";
 import { havuzKur, seviyedekiler, SEVIYELER } from "../sinav-havuz.js";
 import { mskKlasik, mskYorum, mskGenel, MSK_KURALLAR } from "../msk.js";
 
@@ -29,8 +29,37 @@ const kaynakAdi = (q) => ({ sinav: "hocanın sınav sorusu", final: "final sorus
 // Test ve klasik bir aradaysa klasik %60, test %40; tek tipse hepsi o tipte
 const agirlik = (T, S) => ({ test: T ? (100 * (S ? 0.4 : 1)) / T : 0, sorgu: S ? (100 * (T ? 0.6 : 1)) / S : 0 });
 
+// ---------- süren sınavın kalıcı kaydı (2026-12-07 denetim: sınav yalnız bellekteydi; F5 ya da sekme kapanınca bütün
+// cevaplar gidiyordu). İlerleme kaydından (durum) AYRI anahtar: taşıma/yedek dosyasına girmez. Bitince/vazgeçince silinir.
+const gecerliSira = (s, o) => Array.isArray(s) && s.length === o.secenekler.length && [...s].sort((a, b) => a - b).every((v, j) => v === j);
+const suruyorAnahtari = () => `dersSitesi:${KB.id}:sinav-suruyor`;
+function sakla() {
+  try {
+    if (!sinav || sinav.bitti) { localStorage.removeItem(suruyorAnahtari()); return; }
+    localStorage.setItem(suruyorAnahtari(), JSON.stringify({ ayar: sinav.ayar, dk: sinav.dk, bitis: sinav.bitis, adim: sinav.adim, no: sinav.no ?? null,
+      tarih: sinav.tarih ?? null, kagittan: !!sinav.kagittan, test: sinav.test.map((t) => ({ id: t.id, sira: t.sira, secim: t.secim })),
+      sorgu: sinav.sorgu.map((q) => ({ kaynak: q.kaynak, id: q.id, yazi: q.yazi })) }));
+  } catch (_) {}   // depo dolu/kapalı: sınav bellekte sürer
+}
+function geriYukle() {
+  let x = null;
+  try { x = JSON.parse(localStorage.getItem(suruyorAnahtari()) || "null"); } catch (_) {}
+  if (!x || !SEVIYELER[x.ayar?.seviye] || !Array.isArray(x.test) || !Array.isArray(x.sorgu)) return null;
+  const h = H();
+  const test = x.test.map((t) => {
+    const o = h.test.find((q) => q.id === t.id);
+    return o && { ...o, sira: gecerliSira(t.sira, o) ? t.sira : o.secenekler.map((_, j) => j), secim: Number.isInteger(t.secim) && t.secim >= 0 && t.secim < o.secenekler.length ? t.secim : null };
+  }).filter(Boolean);
+  const sorgu = x.sorgu.map((t) => { const o = h.klasik.find((q) => q.kaynak === t.kaynak && q.id === t.id); return o && { ...o, yazi: typeof t.yazi === "string" ? t.yazi : "" }; }).filter(Boolean);
+  if (!test.length && !sorgu.length) return null;
+  return { ayar: x.ayar, dk: x.dk, bitis: typeof x.bitis === "number" ? x.bitis : null, adim: Math.min(Math.max(0, x.adim | 0), test.length + sorgu.length - 1),
+    test, sorgu, bitti: false, no: x.no ?? undefined, tarih: x.tarih ?? undefined, kagittan: !!x.kagittan };
+}
+
 export function sinavSayfasi(main) {
   // Sınav sürerken başka sayfaya gidilirse sayaç durur (sonuç yanlış sayfaya yazılmasın); dönünce kaldığı yerden sürer.
+  // Sayfa yenilendiyse yarım sınav kayıttan geri gelir (süre gerçek saatle işlemeye devam etmiştir).
+  if (!sinav && (sinav = geriYukle())) bildir("Yarım kalan sınavın geri geldi, kaldığın sorudan devam et.", 5000);
   if (sinav && !sinav.bitti) ciz(main); else giris(main);
   return () => { if (sinav) clearInterval(sinav.zaman); };
 }
@@ -126,7 +155,7 @@ function giris(main, a = { seviye: "orta", tip: "karisik", sayi: 10, mod: "bilgi
 
 function olustur(ayar, dk) {
   const h = H(), d = dagilim(ayar.tip, ayar.sayi);
-  const test = karistir(seviyedekiler(h.test, ayar.seviye)).slice(0, d.test).map((t) => ({ ...t, secim: null, sira: karistir(t.secenekler.map((_, i) => i)) }));
+  const test = karistir(seviyedekiler(h.test, ayar.seviye)).slice(0, d.test).map((t) => ({ ...t, secim: null, sira: sikSirasi(t) }));
   const sorgu = karistir(seviyedekiler(h.klasik, ayar.seviye)).slice(0, d.klasik).map((q) => ({ ...q, yazi: "" }));
   return { ayar: { ...ayar, sayi: test.length + sorgu.length }, dk, test, sorgu, bitis: Date.now() + dk * 60 * 1000, adim: 0, bitti: false };
 }
@@ -136,9 +165,19 @@ function kagittan(no) {
   const x = kagitlar().find((k) => k.no === no);
   if (!x) return null;
   const h = H();
-  const test = x.test.map((t) => { const o = h.test.find((q) => q.id === t.id); return o && { ...o, secim: null, sira: t.sira }; }).filter(Boolean);
+  // 2026-12-07 denetim: kayıtlı sıra sorunun şıklarının tam bir dizilişi değilse (soru değişti / kayıt bozuk) kağıt çökerdi
+  // (t.sira.map). O soruda yeni sıra kurulur ve kullanıcıya harflerin kâğıttakinden farklı olabileceği söylenir.
+  let siraBozuk = 0;
+  const test = x.test.map((t) => {
+    const o = h.test.find((q) => q.id === t.id);
+    if (!o) return null;
+    if (gecerliSira(t.sira, o)) return { ...o, secim: null, sira: t.sira };
+    siraBozuk++;
+    return { ...o, secim: null, sira: o.secenekler.map((_, j) => j) };
+  }).filter(Boolean);
   const sorgu = x.sorgu.map((t) => { const o = h.klasik.find((q) => q.kaynak === t.kaynak && q.id === t.id); return o && { ...o, yazi: "" }; }).filter(Boolean);
   if (test.length + sorgu.length < x.test.length + x.sorgu.length) bildir("Bazı sorular kurstan kaldırılmış; kalanlarla puanlanacak.");
+  if (siraBozuk) bildir(`${siraBozuk} test sorusunun şıkları kurulduktan sonra değişmiş; o sorularda harfler kâğıttakinden farklı olabilir, şıkkın yazısına bakarak işaretle.`, 8000);
   return { ayar: { ...x.ayar, mod: "kagit" }, dk: x.dk, tarih: x.tarih, test, sorgu, bitis: null, adim: 0, bitti: false, no, kagittan: true };
 }
 
@@ -147,12 +186,12 @@ const bosSayisi = () => sinav.test.filter((t) => t.secim === null).length + sina
 
 function ciz(main) {
   const toplam = sinav.test.length + sinav.sorgu.length, i = sinav.adim, P = agirlik(sinav.test.length, sinav.sorgu.length), msk = sinav.ayar.seviye === "msk";
-  if (!toplam) { main.innerHTML = `<div class="kart"><h1>Deneme sınavı</h1><p>Bu ayarlarla soru bulunamadı.</p><button class="ana" id="sinav-don">Ayarlara dön</button></div>`; $("#sinav-don").onclick = () => { sinav = null; giris(main); }; return; }
+  if (!toplam) { main.innerHTML = `<div class="kart"><h1>Deneme sınavı</h1><p>Bu ayarlarla soru bulunamadı.</p><button class="ana" id="sinav-don">Ayarlara dön</button></div>`; $("#sinav-don").onclick = () => { sinav = null; sakla(); giris(main); }; return; }
   let govde;
   if (i < sinav.test.length) {
     const t = sinav.test[i];
     govde = `<div class="soluk">Test, ${fmt(P.test)} puan${msk ? ". Yanlış cevap puan götürür, emin değilsen boş bırak." : ""}</div><div class="soru">${md(t.soru)}</div>`
-      + t.sira.map((s, j) => `<button class="secenek ${t.secim === s ? "secildi" : ""}" data-s="${s}"><b>${HARF[j]})</b> ${md(t.secenekler[s])}</button>`).join("")
+      + t.sira.map((s, j) => `<button class="secenek ${t.secim === s ? "secildi" : ""}" data-s="${s}" aria-pressed="${t.secim === s}"><b>${HARF[j]})</b> ${md(t.secenekler[s])}</button>`).join("")
       + (t.secim !== null ? `<button class="kucuk sade" id="secim-sil">Cevabı sil, boş bırak</button>` : "");
   } else {
     const s = sinav.sorgu[i - sinav.test.length];
@@ -175,21 +214,24 @@ function ciz(main) {
         <span style="flex:1"></span><span class="soluk">Boş: ${bosSayisi()}</span>
       </div>
     </div>`;
-  main.querySelectorAll(".secenek").forEach((b) => b.onclick = () => { sinav.test[i].secim = +b.dataset.s; ciz(main); });
-  $("#secim-sil") && ($("#secim-sil").onclick = () => { sinav.test[i].secim = null; ciz(main); });
-  main.querySelectorAll("[data-git]").forEach((b) => b.onclick = () => { sinav.adim = +b.dataset.git; ciz(main); });
+  sakla();
+  // Yeniden çizimden sonra klavye odağı kaybolmasın (2026-12-07 denetim: şık seçince odak sayfa başına düşüyordu)
+  const odak = (sec) => main.querySelector(sec)?.focus();
+  main.querySelectorAll(".secenek").forEach((b) => b.onclick = () => { sinav.test[i].secim = +b.dataset.s; ciz(main); odak(".secenek.secildi"); });
+  $("#secim-sil") && ($("#secim-sil").onclick = () => { sinav.test[i].secim = null; ciz(main); odak(".secenek"); });
+  main.querySelectorAll("[data-git]").forEach((b) => b.onclick = () => { sinav.adim = +b.dataset.git; ciz(main); if (!$("#sinav-editor")) odak(`[data-git="${sinav.adim}"]`); });
   const ta = $("#sinav-editor");
   if (ta) {
     const s = sinav.sorgu[i - sinav.test.length];
-    ta.oninput = () => { s.yazi = ta.value; };
-    const calistir = async () => { if (sinav.ayar.mod !== "bilgisayar") return; await motorHazir; s.yazi = ta.value; $("#sinav-sonuc").innerHTML = sonucHtml(motor.calistir(ta.value)); };
+    ta.oninput = () => { s.yazi = ta.value; sakla(); };
+    const calistir = async () => { if (sinav.ayar.mod !== "bilgisayar") return; await motorBekle(); s.yazi = ta.value; $("#sinav-sonuc").innerHTML = sonucHtml(motor.calistir(ta.value)); };
     if ($("#sinav-calistir")) $("#sinav-calistir").onclick = calistir;
     editorBagla(ta, calistir);
     $("#sinav-sema").onclick = semaDugmesi;
     ta.focus();
   }
-  $("#sinav-geri").onclick = () => { sinav.adim--; ciz(main); };
-  if ($("#sinav-ileri")) $("#sinav-ileri").onclick = () => { sinav.adim++; ciz(main); };
+  $("#sinav-geri").onclick = () => { sinav.adim--; ciz(main); if (!$("#sinav-editor")) odak(sinav.adim === 0 ? "#sinav-ileri" : "#sinav-geri"); };
+  if ($("#sinav-ileri")) $("#sinav-ileri").onclick = () => { sinav.adim++; ciz(main); if (!$("#sinav-editor")) odak("#sinav-ileri, #sinav-bitir"); };
   if ($("#sinav-bitir")) $("#sinav-bitir").onclick = () => { if (confirm(bosSayisi() ? `${bosSayisi()} boş soru var. Yine de bitirelim mi?` : "Sınavı bitirip puanlayalım mı?")) bitir(main); };
   clearInterval(sinav.zaman);
   if (sinav.bitis === null) { $("#sinav-sure").textContent = "Süre yok"; return; }
@@ -203,8 +245,9 @@ function ciz(main) {
 
 // ---------- puanlama ----------
 async function bitir(main) {
-  clearInterval(sinav.zaman); sinav.bitti = true;
-  await motorHazir;
+  clearInterval(sinav.zaman);
+  await motorBekle();   // motor inemezse sınav bitmiş sayılmaz: cevaplar durur, "bitir" yeniden denenebilir
+  if (sinav.bitti) return; sinav.bitti = true; sakla();   // bitince kalıcı kayıt silinir
   const P = agirlik(sinav.test.length, sinav.sorgu.length), msk = sinav.ayar.seviye === "msk";
   const sutunlar = [...new Set(Object.values(K.hr || {}).flatMap((t) => t.kolonlar || []))];
   const konu = {};   // bölüm → [alınan, toplam]

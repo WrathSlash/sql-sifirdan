@@ -6,6 +6,10 @@ export const KATALOG = window.KATALOG;
 export let K = null;       // açık kursun verisi (window.KURSLAR[id])
 export let KB = null;      // açık kursun katalog kaydı (ad, özellikler)
 export let Y = "#/";       // açık kursun adres öneki: "#/sql"
+// Sayfa geçiş sayacı: yonlendir her açılışta artırır. Bekleyen (await) bir sayfa uyandığında sayaç değişmişse
+// kullanıcı başka sayfaya geçmiştir: eski sayfa yeni sayfanın içine yazmamalı (2026-12-06 denetim, hızlı tıklama yarışı).
+export let gecis = 0;
+export const gecisArtir = () => ++gecis;
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const kacis = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -24,13 +28,55 @@ export const sadelestir = (s) => String(s).toLocaleLowerCase("tr").replace(/[ı�
 // Her kursun ilerlemesi ayrı anahtarda: dersSitesi:<kurs>:v1 (SQL'in eski anahtarı aynen kaldı, eski ilerleme kaybolmaz)
 export const durumAnahtari = (id) => `dersSitesi:${id}:v1`;
 const bosDurum = () => ({ izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], kagitlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, notlar: {}, geriSar: {}, ek: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } });
-export function durumOku(id) {
-  const d = bosDurum();
-  try { const k = JSON.parse(localStorage.getItem(durumAnahtari(id)) || "{}"); for (const a of Object.keys(d)) if (k[a] !== undefined) d[a] = typeof d[a] === "object" && d[a] !== null && !Array.isArray(d[a]) ? { ...d[a], ...k[a] } : k[a]; } catch (_) {}
+const turu = (x) => (x === null ? "null" : Array.isArray(x) ? "array" : typeof x);
+// Kayıttaki her alan beklenen türdeyse alınır; bozuk alan (elle değiştirilmiş, yarım yazılmış) atlanır, site çökmez
+// (2026-12-06 denetim: "sinavlar" dizi değilse sınav sayfası, "izlendi" metinse ders listesi bozuluyordu).
+function durumBirlestir(d, k) {
+  if (turu(k) !== "object") return d;
+  for (const a of Object.keys(d)) {
+    const v = k[a];
+    if (v === undefined) continue;
+    if (a === "sonDers") { if (v === null || (typeof v === "number" && Number.isInteger(v))) d[a] = v; continue; }
+    if (turu(v) !== turu(d[a])) continue;
+    d[a] = turu(v) === "object" ? { ...d[a], ...v } : v;
+  }
+  // ayar alt alanları da türüne/aralığına bakılarak alınır (2026-12-07 denetim: hiz 2 ya da "abc" olunca menü 1× gösterip
+  // oynatıcıya geçersiz hız gidiyordu)
+  const ay = d.ayar, v0 = bosDurum().ayar;
+  if (!HIZLAR.includes(ay.hiz)) ay.hiz = v0.hiz;
+  if (typeof ay.otoDur !== "boolean") ay.otoDur = v0.otoDur;
+  if (typeof ay.sinavTarihi !== "string" || (ay.sinavTarihi && !/^\d{4}-\d{2}-\d{2}$/.test(ay.sinavTarihi))) ay.sinavTarihi = v0.sinavTarihi;   // ana.js ile aynı biçim
   return d;
 }
+export const HIZLAR = [1, 1.25, 1.5];   // oynatma hızı seçenekleri (Bunny'de üçü de ölçüldü: 2026-12-07)
+export function durumOku(id) {
+  let k = {};
+  try { k = JSON.parse(localStorage.getItem(durumAnahtari(id)) || "{}"); } catch (_) {}
+  return durumBirlestir(bosDurum(), k);
+}
 export let durum = bosDurum();
-export const kaydet = () => { if (!KB) return; try { localStorage.setItem(durumAnahtari(KB.id), JSON.stringify(durum)); } catch (_) {} document.dispatchEvent(new Event("durum")); };
+let kayitUyarisi = false;
+export const kaydet = () => {
+  if (!KB) return;
+  try { localStorage.setItem(durumAnahtari(KB.id), JSON.stringify(durum)); }
+  catch (_) { if (!kayitUyarisi) { kayitUyarisi = true; bildir("İlerlemen kaydedilemedi: tarayıcının deposu dolu ya da kapalı. Hakkında sayfasından yedek al.", 8000); } }
+  document.dispatchEvent(new Event("durum"));
+};
+// Durumu YERİNDE değiştir: sayfaların tuttuğu durum.bildirimler gibi bağlar kopmasın. Gelmeyen alan boş değerine döner.
+function durumYerinde(g) {
+  const yeni = durumBirlestir(bosDurum(), g);
+  for (const a of Object.keys(yeni)) {
+    const v = yeni[a], eski = durum[a];
+    if (turu(v) === "object" && turu(eski) === "object") { for (const x of Object.keys(eski)) delete eski[x]; Object.assign(eski, v); }
+    else if (Array.isArray(v) && Array.isArray(eski)) eski.splice(0, eski.length, ...v);
+    else durum[a] = v;
+  }
+}
+// Aynı kurs başka sekmede de açıksa: o sekmenin kaydı buraya da gelsin (yoksa bu sekme bir sonraki kayıtta onu siler)
+addEventListener("storage", (e) => {
+  if (!KB || e.key !== durumAnahtari(KB.id) || e.newValue === null) return;
+  try { durumYerinde(JSON.parse(e.newValue)); document.dispatchEvent(new Event("durum")); } catch (_) {}
+});
 export const sonKurs = () => { let id = null; try { id = localStorage.getItem("dersSitesi:sonKurs"); } catch (_) {} return KATALOG.some((k) => k.id === id) ? id : KATALOG[0].id; };
 
 // Betikleri sırayla çalıştır ama paralel indir (async=false); aynı betik bir kez yüklenir
@@ -63,18 +109,29 @@ export async function kursAc(id) {
   KB = b; K = window.KURSLAR[id]; Y = `#/${id}`; window.KURS = K;
   durum = durumOku(id); zamanP = null;
   motor = null;
-  if (b.ozellik?.sql) {
-    // motor (~900 KB) sayfa çizildikten sonra, tarayıcı boşalınca iner; ilk görüntüyü yavaşlatmasın
-    const bos = new Promise((r) => {
-      const sonra = () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : r()), 1200);
-      if (document.readyState === "complete") sonra(); else addEventListener("load", sonra, { once: true });
-    });
-    motorHazir = (motorlar[id] ??= bos.then(() => Promise.all(["vendor/sql-wasm-ikili.js", "vendor/sql-wasm.js", "js/sql-motor.js"].map(betikYukle)))
-      .then(() => window.SqlAraci.sqlMotoruHazirla(K.hr)));
-    motorHazir.then((m) => { if (KB?.id === id) motor = m; }).catch(() => {});
-  } else motorHazir = Promise.reject(new Error("Bu kursta SQL motoru yok."));
-  motorHazir.catch(() => {});
+  motorBaslat(id, true);
   try { localStorage.setItem("dersSitesi:sonKurs", id); } catch (_) {}
+}
+// Motor (~900 KB) ilk açılışta sayfa çizildikten sonra, tarayıcı boşalınca iner; ilk görüntüyü yavaşlatmasın.
+// İnemezse (çevrimdışı) söz önbellekten silinir; motorBekle() bir sonraki düğmede yeniden dener (2026-12-06 denetim:
+// reddedilmiş söz kalıcı saklanıyordu, internet gelse de sayfa yenilenene kadar motor hiç yüklenmiyordu).
+function motorBaslat(id, ilk) {
+  const b = KATALOG.find((k) => k.id === id), hr = window.KURSLAR[id]?.hr;
+  if (!b?.ozellik?.sql) { motorHazir = Promise.reject(new Error("Bu kursta SQL motoru yok.")); motorHazir.catch(() => {}); return motorHazir; }
+  const bos = ilk ? new Promise((r) => {
+    const sonra = () => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : r()), 1200);
+    if (document.readyState === "complete") sonra(); else addEventListener("load", sonra, { once: true });
+  }) : Promise.resolve();
+  motorHazir = (motorlar[id] ??= bos.then(() => Promise.all(["vendor/sql-wasm-ikili.js", "vendor/sql-wasm.js", "js/sql-motor.js"].map(betikYukle)))
+    .then(() => window.SqlAraci.sqlMotoruHazirla(hr))
+    .catch((e) => { delete motorlar[id]; throw new Error(`SQL motoru yüklenemedi. İnternet bağlantını kontrol edip yeniden dene. (${e.message || e})`); }));
+  motorHazir.then((m) => { if (KB?.id === id) motor = m; }).catch(() => {});
+  return motorHazir;
+}
+// Düğmeler bunu bekler: önceki yükleme başarısız olduysa yeniden dener
+export function motorBekle() {
+  if (KB?.ozellik?.sql && !motorlar[KB.id]) motorBaslat(KB.id, false);
+  return motorHazir;
 }
 
 // ---------- çalışma günleri (seri) ----------
@@ -104,7 +161,8 @@ export function yedekMetni() { return JSON.stringify(yedekNesnesi(), null, 1); }
 // Yedeği doğrular, { kurs, durum } döndürür (uygulamaz): tür, alan tipleri; bilinmeyen alanlar atılır
 export function yedekDogrula(metin) {
   if (metin.length > 2_000_000) throw new Error("Dosya çok büyük.");
-  const v = JSON.parse(metin);
+  let v;
+  try { v = JSON.parse(metin); } catch (_) { throw new Error("Dosya okunamadı: JSON değil ya da yarım kalmış."); }
   const kurs = v?.tur === "sql-sifirdan-yedek" ? "sql" : v?.tur === "sifirdan-yedek" ? v.kurs : null;
   if (!kurs || typeof v.durum !== "object" || Array.isArray(v.durum) || v.durum === null) throw new Error("Bu dosya bu sitenin yedeği değil.");
   if (!KATALOG.some((k) => k.id === kurs)) throw new Error("Yedekteki kurs bu sitede yok.");
@@ -122,8 +180,10 @@ export function yedekDogrula(metin) {
 export function yedektenYukle(metin) {
   const { kurs, durum: g } = yedekDogrula(metin);
   if (kurs !== KB.id) throw new Error(`Bu yedek ${KATALOG.find((k) => k.id === kurs).ad} kursuna ait. Önce o kursu seç.`);
-  Object.assign(durum, g); kaydet();
+  durumYerinde(g); kaydet();
 }
+// "Bu cihazdakini sil, geleni yükle": gelen yedekte olmayan alanlar da silinir (eskiden bu cihazdaki değer kalıyordu)
+export function durumDegistir(g) { durumYerinde(g); kaydet(); }
 // Gelen ilerlemeyi bu cihazdakiyle birleştirir: bitenler birleşir, konum en ileri olan, listeler tarihle tekilleşir; ayarlar burada kalır
 export function birlestir(g) {
   for (const a of ["izlendi", "alistirma", "testler", "ek", "gunler"]) durum[a] = { ...(g[a] || {}), ...durum[a] };
@@ -150,12 +210,12 @@ export async function tasimaKodu() {
 }
 export async function tasimaCoz(kod) {
   if (!/^[zj][A-Za-z0-9_-]+$/.test(kod) || kod.length > 3_000_000) throw new Error("Kod bozuk ya da eksik kopyalanmış.");
-  let bayt = b64uCoz(kod.slice(1));
-  if (kod[0] === "z") {
-    if (typeof DecompressionStream !== "function") throw new Error("Bu tarayıcı sıkıştırılmış kodu açamıyor. Tarayıcını güncelle ya da yedek dosyasıyla taşı.");
-    bayt = await akis(bayt, new DecompressionStream("deflate-raw"));
-  }
-  return yedekDogrula(new TextDecoder().decode(bayt));
+  if (kod[0] === "z" && typeof DecompressionStream !== "function") throw new Error("Bu tarayıcı sıkıştırılmış kodu açamıyor. Tarayıcını güncelle ya da yedek dosyasıyla taşı.");
+  let metin;
+  // Tarayıcının kendi hata metinleri İngilizce ("Failed to decode…"): kullanıcıya Türkçe ve ne yapacağı söylenir
+  try { let bayt = b64uCoz(kod.slice(1)); if (kod[0] === "z") bayt = await akis(bayt, new DecompressionStream("deflate-raw")); metin = new TextDecoder().decode(bayt); }
+  catch (_) { throw new Error("Bağlantı bozuk ya da eksik kopyalanmış. Öbür cihazda yeniden oluşturup tamamını kopyala."); }
+  return yedekDogrula(metin);
 }
 
 // ---------- SQL motoru (sql.js + Oracle taklidi; videolardaki gerçek HR verisi) ----------
@@ -182,15 +242,22 @@ export function sonucHtml(r) {
   }
   return h;
 }
+// Tab iki boşluk ekler; 2026-12-07 denetim (erişilebilirlik): Esc'den sonraki Tab editörden çıkar (önceden klavyeyle ileri
+// gidilemiyordu). Ekran okuyucu bunu #editor-ipucu metninden duyar.
 export function editorBagla(ta, calistir) {
+  let cik = false;
+  if ($("#editor-ipucu")) ta.setAttribute("aria-describedby", [ta.getAttribute("aria-describedby"), "editor-ipucu"].filter(Boolean).join(" "));
   ta.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); calistir(); }
-    if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); const p = ta.selectionStart; ta.setRangeText("  ", p, ta.selectionEnd, "end"); }
+    if (e.key === "Escape") { cik = true; return; }
+    if (e.key === "Tab" && !e.shiftKey && !cik) { e.preventDefault(); const p = ta.selectionStart; ta.setRangeText("  ", p, ta.selectionEnd, "end"); }
+    if (e.key !== "Shift") cik = false;
   });
+  ta.addEventListener("blur", () => { cik = false; });
 }
 // Bir alıştırmayı/sorguyu doğru cevapla karşılaştır
 export async function kontrolEt(yazi, cevap, sirali) {
-  await motorHazir;
+  await motorBekle();
   const r = motor.calistir(yazi);
   if (!yazi.trim()) return { r, k: { dogru: false, mesaj: "Önce bir sorgu yaz." } };
   if (r.hata) return { r, k: { dogru: false, mesaj: "Önce hatayı düzelt: kırmızı mesajı oku." } };
@@ -222,11 +289,31 @@ export function bildir(yazi, ms = 2600) {
   const d = document.createElement("div"); d.className = "bildirim"; d.setAttribute("role", "status"); d.textContent = yazi;
   document.body.appendChild(d); setTimeout(() => d.remove(), ms);
 }
+// 2026-12-07 denetim (erişilebilirlik): kapanınca odak açan düğmeye döner; Tab/Shift+Tab pencerenin içinde döner
+// (önceden arkadaki sayfaya kaçıyordu); sayfa değişince açık pencere kapanır.
+let modalOnceki = null;
 export function modalAc(html) {
+  if ($("#modal").hidden) modalOnceki = document.activeElement;
   $("#modal-icerik").innerHTML = html; $("#modal").hidden = false; $("#modal-kapat").focus();
 }
-export function modalKapat() { $("#modal").hidden = true; $("#modal-icerik").innerHTML = ""; }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#modal").hidden) modalKapat(); });
+export function modalKapat() {
+  if ($("#modal").hidden) return;
+  $("#modal").hidden = true; $("#modal-icerik").innerHTML = "";
+  if (modalOnceki?.isConnected) modalOnceki.focus();
+  modalOnceki = null;
+}
+const ODAKLANIR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+document.addEventListener("keydown", (e) => {
+  if ($("#modal").hidden) return;
+  if (e.key === "Escape") { modalKapat(); return; }
+  if (e.key !== "Tab") return;
+  const l = [...$("#modal").querySelectorAll(ODAKLANIR)].filter((x) => x.offsetParent !== null);
+  if (!l.length) return;
+  const ilk = l[0], son = l.at(-1), ic = $("#modal").contains(document.activeElement);
+  if (e.shiftKey && (document.activeElement === ilk || !ic)) { e.preventDefault(); son.focus(); }
+  else if (!e.shiftKey && (document.activeElement === son || !ic)) { e.preventDefault(); ilk.focus(); }
+});
+window.addEventListener("hashchange", () => { modalOnceki = null; modalKapat(); });
 document.addEventListener("click", (e) => { if (e.target.id === "modal" || e.target.id === "modal-kapat") modalKapat(); });
 // Erişilebilir sekmeler: kap içinde [role=tab] düğmeleri (aria-controls → panel id). Ok tuşları + Home/End. sec(id) dışarıdan seçer.
 export function sekmeKur(kap, degisti) {
@@ -254,6 +341,10 @@ export function bolumler() {
   return l;
 }
 export const planSirasi = () => bolumler().flatMap((g) => g.dersler);
+// Test şıklarının ekrandaki sırası (2026-12-06 denetim: 89 testin 72'sinde doğru cevap 2. şıktı ve ders/alıştırma sayfasında
+// sıra sabitti, tahminle bulunabiliyordu). Açıklaması şık sırasına atıf yapan soru ("ilk ve üçüncü hata") sabit kalır.
+const SIRAYA_ATIF = /(^|[^\p{L}])(ilk|ikinci|üçüncü|dördüncü|son)(?!\p{L})[^.·]{0,25}(seçenek|şık|hata)/iu;
+export const sikSirasi = (t) => { const s = t.secenekler.map((_, i) => i); return SIRAYA_ATIF.test(t.aciklama || "") ? s : karistir(s); };
 export const karistir = (d) => { const a = [...d]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------- HR şeması: anahtarlar (birincil = PK, yabancı = FK → hedef tablo) ----------
