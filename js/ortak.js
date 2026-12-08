@@ -29,6 +29,25 @@ export const sadelestir = (s) => String(s).toLocaleLowerCase("tr").replace(/[ı�
 export const durumAnahtari = (id) => `dersSitesi:${id}:v1`;
 const bosDurum = () => ({ izlendi: {}, konum: {}, alistirma: {}, testler: {}, sinavlar: [], kagitlar: [], defter: {}, bildirimler: [], sonDers: null, gunler: {}, notlar: {}, geriSar: {}, ek: {}, ayar: { otoDur: true, hiz: 1, sinavTarihi: "" } });
 const turu = (x) => (x === null ? "null" : Array.isArray(x) ? "array" : typeof x);
+// 2026-12-09 güvenlik denetimi: kayıt öğeleri (bildirim, not, sınav, kâğıt) sayfalara HTML olarak yazılıyor. Taşıma bağlantısı ya da
+// yedek dosyası başkasından gelebilir: '"><meta http-equiv=refresh …>' yazılmış bir "ders" alanı siteyi başka adrese yönlendiriyordu,
+// "__proto__" anahtarı Object.prototype'ı kirletiyordu. Prototip anahtarları hiçbir düzeyde alınmaz; öğeler alan türüne bakılarak süzülür.
+const TEHLIKELI = new Set(["__proto__", "constructor", "prototype"]);
+const jsonOku = (m) => JSON.parse(m, (k, v) => (TEHLIKELI.has(k) ? undefined : v));
+const sayiMi = (x) => typeof x === "number" && Number.isFinite(x);
+const nesneMi = (x) => turu(x) === "object";
+const notUygun = (x) => nesneMi(x) && sayiMi(x.t) && typeof x.yazi === "string";
+const OGE = {
+  bildirimler: (x) => Number.isInteger(x.ders) && sayiMi(x.t) && typeof x.yazi === "string",
+  sinavlar: (x) => sayiMi(x.puan) && sayiMi(x.tarih),
+  kagitlar: (x) => Number.isInteger(x.no) && sayiMi(x.tarih) && nesneMi(x.ayar),
+};
+function ogeleriSuz(d) {
+  for (const [a, uygun] of Object.entries(OGE)) if (Array.isArray(d[a])) d[a] = d[a].filter((x) => nesneMi(x) && uygun(x));
+  if (nesneMi(d.notlar)) for (const k of Object.keys(d.notlar)) { const l = d.notlar[k]; if (Array.isArray(l)) d.notlar[k] = l.filter(notUygun); else delete d.notlar[k]; }
+  for (const a of ["geriSar", "defter"]) if (nesneMi(d[a])) for (const k of Object.keys(d[a])) if (!nesneMi(d[a][k])) delete d[a][k];
+  return d;
+}
 // Kayıttaki her alan beklenen türdeyse alınır; bozuk alan (elle değiştirilmiş, yarım yazılmış) atlanır, site çökmez
 // (2026-12-06 denetim: "sinavlar" dizi değilse sınav sayfası, "izlendi" metinse ders listesi bozuluyordu).
 function durumBirlestir(d, k) {
@@ -46,12 +65,12 @@ function durumBirlestir(d, k) {
   if (!HIZLAR.includes(ay.hiz)) ay.hiz = v0.hiz;
   if (typeof ay.otoDur !== "boolean") ay.otoDur = v0.otoDur;
   if (typeof ay.sinavTarihi !== "string" || (ay.sinavTarihi && !/^\d{4}-\d{2}-\d{2}$/.test(ay.sinavTarihi))) ay.sinavTarihi = v0.sinavTarihi;   // ana.js ile aynı biçim
-  return d;
+  return ogeleriSuz(d);
 }
 export const HIZLAR = [1, 1.25, 1.5];   // oynatma hızı seçenekleri (Bunny'de üçü de ölçüldü: 2026-12-07)
 export function durumOku(id) {
   let k = {};
-  try { k = JSON.parse(localStorage.getItem(durumAnahtari(id)) || "{}"); } catch (_) {}
+  try { k = jsonOku(localStorage.getItem(durumAnahtari(id)) || "{}"); } catch (_) {}
   return durumBirlestir(bosDurum(), k);
 }
 export let durum = bosDurum();
@@ -75,7 +94,7 @@ function durumYerinde(g) {
 // Aynı kurs başka sekmede de açıksa: o sekmenin kaydı buraya da gelsin (yoksa bu sekme bir sonraki kayıtta onu siler)
 addEventListener("storage", (e) => {
   if (!KB || e.key !== durumAnahtari(KB.id) || e.newValue === null) return;
-  try { durumYerinde(JSON.parse(e.newValue)); document.dispatchEvent(new Event("durum")); } catch (_) {}
+  try { durumYerinde(jsonOku(e.newValue)); document.dispatchEvent(new Event("durum")); } catch (_) {}
 });
 export const sonKurs = () => { let id = null; try { id = localStorage.getItem("dersSitesi:sonKurs"); } catch (_) {} return KATALOG.some((k) => k.id === id) ? id : KATALOG[0].id; };
 
@@ -162,7 +181,7 @@ export function yedekMetni() { return JSON.stringify(yedekNesnesi(), null, 1); }
 export function yedekDogrula(metin) {
   if (metin.length > 2_000_000) throw new Error("Dosya çok büyük.");
   let v;
-  try { v = JSON.parse(metin); } catch (_) { throw new Error("Dosya okunamadı: JSON değil ya da yarım kalmış."); }
+  try { v = jsonOku(metin); } catch (_) { throw new Error("Dosya okunamadı: JSON değil ya da yarım kalmış."); }
   const kurs = v?.tur === "sql-sifirdan-yedek" ? "sql" : v?.tur === "sifirdan-yedek" ? v.kurs : null;
   if (!kurs || typeof v.durum !== "object" || Array.isArray(v.durum) || v.durum === null) throw new Error("Bu dosya bu sitenin yedeği değil.");
   if (!KATALOG.some((k) => k.id === kurs)) throw new Error("Yedekteki kurs bu sitede yok.");
@@ -175,7 +194,7 @@ export function yedekDogrula(metin) {
     if (tur !== bekle && !(a === "sonDers" && tur === "null")) throw new Error(`Yedekte "${a}" alanı bozuk.`);
     yeni[a] = gelen;
   }
-  return { kurs, durum: yeni };
+  return { kurs, durum: ogeleriSuz(yeni) };
 }
 export function yedektenYukle(metin) {
   const { kurs, durum: g } = yedekDogrula(metin);
