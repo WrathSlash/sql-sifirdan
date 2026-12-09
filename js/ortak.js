@@ -221,7 +221,11 @@ export function birlestir(g) {
 // Taşıma kodu: yedek JSON → deflate-raw (destek yoksa sıkıştırmasız) → base64url. "z" / "j" öneki biçimi söyler.
 const b64u = (bayt) => { let s = ""; for (let i = 0; i < bayt.length; i += 0x8000) s += String.fromCharCode(...bayt.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const b64uCoz = (s) => { const b = atob(s.replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
-const akis = async (bayt, akim) => new Uint8Array(await new Response(new Blob([bayt]).stream().pipeThrough(akim)).arrayBuffer());
+const akis = async (bayt, ...akimlar) => new Uint8Array(await new Response(akimlar.reduce((a, x) => a.pipeThrough(x), new Blob([bayt]).stream())).arrayBuffer());
+// 2026-12-09 güvenlik: sıkıştırma bombası. 531 KB'lık bir bağlantı 400 MB'a açılıyordu (sınır ancak açıldıktan sonra bakılıyordu); adres
+// sınırına yakın bir bağlantı GB'ları bulur ve sekmeyi çökertir. Açılırken 8 MB'ı geçince durur (yedek sınırı 2 milyon karakter = en çok ~8 MB).
+const ACILIM_SINIRI = 8_000_000;
+const sinirli = (durum) => { let n = 0; return new TransformStream({ transform(p, c) { if ((n += p.byteLength) > ACILIM_SINIRI) { durum.asti = true; throw new Error("sınır"); } c.enqueue(p); } }); };
 export async function tasimaKodu() {
   const bayt = new TextEncoder().encode(JSON.stringify(yedekNesnesi()));
   if (typeof CompressionStream === "function") { try { return "z" + b64u(await akis(bayt, new CompressionStream("deflate-raw"))); } catch (_) {} }
@@ -232,8 +236,9 @@ export async function tasimaCoz(kod) {
   if (kod[0] === "z" && typeof DecompressionStream !== "function") throw new Error("Bu tarayıcı sıkıştırılmış kodu açamıyor. Tarayıcını güncelle ya da yedek dosyasıyla taşı.");
   let metin;
   // Tarayıcının kendi hata metinleri İngilizce ("Failed to decode…"): kullanıcıya Türkçe ve ne yapacağı söylenir
-  try { let bayt = b64uCoz(kod.slice(1)); if (kod[0] === "z") bayt = await akis(bayt, new DecompressionStream("deflate-raw")); metin = new TextDecoder().decode(bayt); }
-  catch (_) { throw new Error("Bağlantı bozuk ya da eksik kopyalanmış. Öbür cihazda yeniden oluşturup tamamını kopyala."); }
+  const sd = { asti: false };
+  try { let bayt = b64uCoz(kod.slice(1)); if (kod[0] === "z") bayt = await akis(bayt, new DecompressionStream("deflate-raw"), sinirli(sd)); metin = new TextDecoder().decode(bayt); }
+  catch (_) { throw new Error(sd.asti ? "Dosya çok büyük." : "Bağlantı bozuk ya da eksik kopyalanmış. Öbür cihazda yeniden oluşturup tamamını kopyala."); }
   return yedekDogrula(metin);
 }
 
